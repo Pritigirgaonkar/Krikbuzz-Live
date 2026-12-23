@@ -1,147 +1,139 @@
+import { randomUUID } from "node:crypto";
 
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { lockMatch, SequenceConflict } from "./deliveryStorage.js";
 import { settlePredictions } from "./predictionScoringService.js";
-import { emitToMatch, publishSettlements } from "./websocketService.js";
+import { publishCommit } from "./websocketService.js";
+import { publicBall } from "./ballReplay.js";
+import { cycleBalls, demoFilter, findMatch, overs } from "./demo.js";
 
-const activeSimulations = new Map();
+const active = new Map();
+const owner = randomUUID();
+export const designated = () => process.env.NODE_ENV !== "production" || process.env.DEMO_WORKER === "true";
+class LeaseBusy extends Error {}
+let closing = false;
+const period = 2000;
 
-const MAX_OVERS = 20;
-const MAX_WICKETS = 10;
+export function outcome(random = Math.random) {
+  const roll = random();
+  const extraType = roll < .04 ? "wide" : roll < .08 ? "no-ball" : "none";
+  const isLegal = extraType === "none";
+  const isWicket = isLegal && roll < .13;
+  const options = [0, 1, 1, 2, 2, 3, 4, 4, 6];
+  const batterRuns = isWicket || extraType === "wide" ? 0 : options[Math.floor(random() * options.length)];
+  const extras = Number(!isLegal);
+  const runs = batterRuns + extras;
+  const commentary = isWicket ? "OUT! Bowled." :
+    (isLegal ? "" : extraType + ", ") + runs + (runs === 1 ? " run." : " runs.");
+  return { extraType, extras, batterRuns, runs, isLegal, isWicket,
+    wicketType: isWicket ? "bowled" : null, commentary };
+}
 
-const stopSimulation = (matchId) => {
-  const simulation = activeSimulations.get(matchId);
-
-  if (simulation?.interval) {
-    clearInterval(simulation.interval);
-  }
-
-  activeSimulations.delete(matchId);
-};
-
-// All demo writes share the match guard used by prediction submission.
-const generateDelivery = async (matchId) => {
-  const result = await Match.db.transaction(async session => {
-    const match = await lockMatch({
-      _id: matchId, isDemo: true, provider: { $ne: "sportmonks" },
-      status: { $ne: "completed" }
-    }, session);
-    const innings = match.currentInnings;
-    let current = match.innings.find(row => row.inningsNumber === innings);
-    if (!current) {
-      match.innings.push({
-        inningsNumber: innings,
-        battingTeam: innings === 1 ? match.teamA.name : match.teamB.name
-      });
-      current = match.innings.at(-1);
+export async function generateDelivery(matchId, random) {
+  const commit = await Match.db.transaction(async session => {
+    const match = await lockMatch({ _id: matchId, ...demoFilter }, session);
+    // Compare and renew under the same transaction lock as the next sequence.
+    if (match.demoOwner !== owner && match.demoLeaseUntil > new Date()) throw new LeaseBusy();
+    match.demoOwner = owner;
+    match.demoLeaseUntil = new Date(Date.now() + 10000);
+    const last = await Ball.findOne({ match: matchId }).sort({ seq: -1 }).session(session);
+    const seq = (last?.seq ?? 0) + 1;
+    if (!Number.isSafeInteger(seq)) throw new SequenceConflict("Sequence exhausted");
+    if (match.status === "completed") {
+      match.demoCycle = (match.demoCycle ?? 0) + 1;
+      match.demoStart = seq;
+      match.currentInnings = 1;
+      match.innings = [];
     }
-
-    const balls = await Ball.find({ match: matchId, innings }).session(session).lean();
-    let legal = balls.filter(b => b.isLegal).length;
-    let wickets = balls.filter(b => b.isWicket).length;
-    let runs = balls.reduce((sum, b) => sum + b.runs, 0);
-    const target = innings === 2 ? match.innings.find(i => i.inningsNumber === 1)?.score.runs : null;
-    const ended = () => wickets >= MAX_WICKETS || legal >= MAX_OVERS * 6 ||
-      (target != null && runs > target);
-    let savedBall;
-    if (!ended()) {
-      const last = await Ball.findOne({ match: matchId }).sort({ seq: -1 }).session(session);
-      const options = [0, 1, 1, 2, 2, 3, 4, 4, 6];
-      const isWicket = Math.random() < 0.05;
-      const value = isWicket ? 0 : options[Math.floor(Math.random() * options.length)];
-      const commentary = isWicket ? "OUT! A wicket has fallen." :
-        value === 6 ? "SIX! What a big hit!" : value === 4 ? "FOUR! Excellent boundary!" :
-        value + (value === 1 ? " run scored." : " runs scored.");
-      savedBall = await new Ball({
-        match: matchId, seq: (last?.seq ?? 0) + 1, innings,
-        over: Math.floor(legal / 6), ballInOver: String(legal % 6 + 1),
-        batter: "Demo Batter", bowler: "Demo Bowler", runs: value, batterRuns: value,
-        isLegal: true, isWicket, wicketType: isWicket ? "bowled" : null, commentary
-      }).save({ session });
-      legal++;
-      wickets += Number(isWicket);
-      runs += value;
-    }
-
-    current.score = { runs, wickets, legalBalls: legal };
     match.status = "live";
-    if (ended()) {
-      if (innings === 1) {
-        match.currentInnings = 2;
-        match.innings.push({ inningsNumber: 2, battingTeam: match.teamB.name });
-      } else {
-        match.status = "completed";
-      }
+    const innings = match.currentInnings;
+    const rows = await Ball.find({ match: matchId, innings, ...cycleBalls(match) })
+      .select("runs isLegal isWicket").session(session).lean();
+    const legal = rows.filter(b => b.isLegal).length;
+    const wickets = rows.filter(b => b.isWicket).length;
+    const runs = rows.reduce((sum, b) => sum + b.runs, 0);
+    const target = innings === 2 ? match.innings.find(i => i.inningsNumber === 1)?.score.runs : null;
+    const ended = s => s.wickets >= 10 || s.legalBalls >= overs * 6 ||
+      (target != null && s.runs > target);
+    const score = { runs, wickets, legalBalls: legal };
+    const inserted = [];
+    if (!ended(score)) {
+      const result = outcome(random);
+      const ball = await new Ball({
+        match: matchId, seq, innings, over: Math.floor(legal / 6),
+        ballInOver: String(legal % 6 + 1), batter: "Demo Batter", bowler: "Demo Bowler", ...result
+      }).save({ session });
+      inserted.push(publicBall(ball));
+      score.runs += result.runs;
+      score.legalBalls += Number(result.isLegal);
+      score.wickets += Number(result.isWicket);
     }
+    const current = match.innings.find(i => i.inningsNumber === innings);
+    if (current) current.score = score;
+    else match.innings.push({ inningsNumber: innings,
+      battingTeam: innings === 1 ? match.teamA.name : match.teamB.name, score });
+    const transition = ended(score) && innings === 1;
+    const finished = ended(score) && innings === 2;
+    if (transition) {
+      match.currentInnings = 2;
+      if (!match.innings.some(i => i.inningsNumber === 2))
+        match.innings.push({ inningsNumber: 2, battingTeam: match.teamB.name });
+    }
+    if (finished) match.status = "completed";
     await match.save({ session });
     const settlements = await settlePredictions(match, session);
-    return { match, savedBall, innings, score: current.score, settlements };
+    return { inserted, corrected: [], transition, finished, settlements,
+      score: { currentInnings: match.currentInnings, innings: match.innings,
+        status: match.status, demoCycle: match.demoCycle ?? 0 } };
   });
+  publishCommit(matchId, commit);
+  return commit;
+}
 
-  const { match, savedBall, innings, score, settlements } = result;
-  const room = String(matchId);
-  if (savedBall) emitToMatch(room, "ballUpdate", savedBall);
-  emitToMatch(room, "scoreUpdate", { matchId, innings, score, status: match.status });
-  if (match.currentInnings !== innings) {
-    emitToMatch(room, "inningsUpdate", { matchId, currentInnings: match.currentInnings, innings: match.innings });
-  }
-  if (match.status === "completed") {
-    stopSimulation(matchId);
-    emitToMatch(room, "matchCompleted", { matchId, status: match.status, innings: match.innings });
-  }
-  publishSettlements(matchId, settlements);
-};
-
-// Start match simulation
-export const startMatchSimulation = async (matchId) => {
+export async function startMatchSimulation(matchId, automatic = false) {
+  if (!designated()) return false;
   const match = await Match.findById(matchId);
-
-  if (!match) {
-    throw new Error("Match not found.");
+  if (!match?.isDemo || match.provider === "sportmonks") throw new Error("Demo match required");
+  const id = String(match._id);
+  if (closing || active.has(id)) return false;
+  const state = { starting: true };
+  active.set(id, state);
+  function tick() {
+    if (state.running || closing) return;
+    state.running = generateDelivery(id).catch(error => {
+      if (error instanceof LeaseBusy && automatic) return;
+      if (error instanceof SequenceConflict || error instanceof LeaseBusy || state.starting) {
+        state.failure = error;
+        clearInterval(state.timer);
+        active.delete(id);
+      }
+      if (!(error instanceof LeaseBusy)) console.error("Simulation delivery failed", error.name);
+    }).finally(() => { state.running = null; });
   }
+  state.timer = setInterval(tick, period);
+  tick();
+  await state.running;
+  state.starting = false;
+  if (state.failure && !(state.failure instanceof LeaseBusy || state.failure instanceof SequenceConflict))
+    throw state.failure;
+  return active.has(id);
+}
 
-  if (!match.isDemo || match.provider === "sportmonks") {
-    throw new Error("Simulation requires a demo match.");
-  }
+export async function startDemo() {
+  if (closing || !designated()) return false;
+  // Reuse legacy demos. The provider pair has an existing unique index.
+  const match = await findMatch("demo") ?? await Match.findOneAndUpdate(
+    { provider: "simulation", providerMatchId: "demo", isDemo: true },
+    { $setOnInsert: { title: "Stars vs Kings", matchType: "T20",
+      teamA: { name: "Stars", shortName: "STA" }, teamB: { name: "Kings", shortName: "KIN" } } },
+    { upsert: true, returnDocument: "after", runValidators: true });
+  return startMatchSimulation(match._id, true);
+}
 
-  if (match.status === "completed") {
-    throw new Error("This match is already completed.");
-  }
-
-  if (activeSimulations.has(matchId)) {
-    return false;
-  }
-
-  const simulation = {
-    interval: null,
-    isProcessing: false
-  };
-
-  activeSimulations.set(matchId, simulation);
-
-  const runStep = async () => {
-    if (simulation.isProcessing) return;
-
-    simulation.isProcessing = true;
-
-    try {
-      await generateDelivery(matchId);
-    } catch (error) {
-      if (error instanceof SequenceConflict) stopSimulation(matchId);
-      console.error("Simulation delivery error:", error.name);
-    } finally {
-      simulation.isProcessing = false;
-    }
-  };
-
-  // Generate first delivery immediately
-  await runStep();
-
-  // Continue every 3 seconds
-  if (activeSimulations.has(matchId)) {
-    simulation.interval = setInterval(runStep, 3000);
-  }
-
-  return true;
-};
+export async function stopSimulations() {
+  closing = true;
+  for (const state of active.values()) clearInterval(state.timer);
+  await Promise.all([...active.values()].map(state => state.running));
+  active.clear();
+}

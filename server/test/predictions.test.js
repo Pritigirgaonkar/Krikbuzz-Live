@@ -99,7 +99,7 @@ test("submission eligibility, duplicate index errors and a competing delivery", 
   assert.equal(await submit(), 409);
   competing = false;
   started = true;
-  assert.equal(await submit(), 400);
+  assert.equal(await submit(), 409);
   started = false;
   assert.deepEqual(await Promise.all([submit(), submit()]), [201, 409]);
   assert.equal(saved.settlementStatus, "pending");

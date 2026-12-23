@@ -1,3 +1,4 @@
+import { findMatch, cycleBalls } from "../services/demo.js";
 
 import mongoose from "mongoose";
 import Match from "../models/Match.js";
@@ -24,7 +25,7 @@ export const askMatchAI = async (req, res) => {
     let match;
 
     if (id === "demo") {
-      match = await Match.findOne({ isDemo: true }).lean();
+      match = await findMatch(id).lean();
     } else if (mongoose.isValidObjectId(id)) {
       match = await Match.findById(id).lean();
     } else {
@@ -39,18 +40,15 @@ export const askMatchAI = async (req, res) => {
       });
     }
 
-    const needsBatters = /scor|most runs/i.test(question) && !/\bscore(?:s|card)?\b/i.test(question);
-    const balls = needsBatters ? await Ball.find({ match: match._id })
+    const needsBatters = /scorers?\b|most runs|top scored/i.test(question);
+    const balls = needsBatters ? await Ball.find({ match: match._id, ...cycleBalls(match) })
       .select("innings batter batterRuns extras runs isLegal isWicket").lean() : [];
     const answer = await askCricketQuestion(question.trim(), match, balls);
 
     return res.status(200).json({ answer });
 
   } catch (error) {
-  console.error("Ask Match AI Error:", error.name);
-
-  return res.status(502).json({
-    message: "Unable to generate AI answer."
-  });
-}
+    console.error("Ask Match AI Error:", error.name);
+    return res.status(500).json({ message: "Unable to generate AI answer." });
+  }
 };

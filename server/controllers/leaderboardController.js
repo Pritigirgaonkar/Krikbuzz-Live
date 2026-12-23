@@ -1,5 +1,5 @@
+import { findMatch, cyclePicks, publicPick } from "../services/demo.js";
 import mongoose from "mongoose";
-import Match from "../models/Match.js";
 import Prediction from "../models/Prediction.js";
 import User from "../models/User.js";
 
@@ -9,8 +9,8 @@ async function matchFilter(id, res) {
     res.status(400).json({ message: "Invalid match ID." });
     return null;
   }
-  const match = await Match.findOne(id === "demo" ? { isDemo: true } : { _id: id }).select("_id").lean();
-  if (match) return { match: match._id };
+  const match = await findMatch(id).select("_id isDemo demoCycle").lean();
+  if (match) return { match: match._id, ...cyclePicks(match) };
   res.status(404).json({ message: "Match not found." });
   return null;
 }
@@ -70,7 +70,9 @@ export const getLeaderboard = async (req, res) => {
     const rows = scores.filter(s => names.has(String(s._id))).map(s => ({
       userId: String(s._id), name: names.get(String(s._id)), ...stats(s)
     }));
-    return res.status(200).json({ leaderboard: rankUsers(rows) });
+    return res.status(200).json({ leaderboard: rankUsers(rows).map(row => ({
+      ...row, user: { id: row.userId, name: row.name }, totalPoints: row.points
+    })) });
   } catch {
     return res.status(500).json({ message: "Failed to retrieve leaderboard." });
   }
@@ -99,9 +101,9 @@ export const getPredictionHistory = async (req, res) => {
     if (!filter) return;
     filter.user = req.user._id;
     const predictions = await Prediction.find(filter)
-      .select("match innings over bucket points isScored settlementStatus actualRuns actualBucket settledAt createdAt")
+      .select("match demoCycle innings over bucket points isScored settlementStatus actualRuns actualBucket settledAt createdAt")
       .sort({ createdAt: -1, _id: -1 }).skip(offset).limit(Number(limit)).lean();
-    return res.json({ predictions, page: Number(page), limit: Number(limit) });
+    return res.json({ predictions: predictions.map(publicPick), page: Number(page), limit: Number(limit) });
   } catch {
     return res.status(500).json({ message: "Failed to retrieve prediction history." });
   }

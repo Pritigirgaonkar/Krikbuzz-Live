@@ -27,6 +27,7 @@ const predictionSchema = new mongoose.Schema(
             }
         },
         
+        demoCycle: Number,
         over: {
             type: Number,
             required: true,

@@ -293,6 +293,8 @@ paths:
           description: Message blocked by AI moderation
         "429":
           description: Chat rate limit exceeded
+        "503":
+          description: Moderation unavailable. No message was saved.
         "500":
           description: Internal server error
 
@@ -402,7 +404,7 @@ components:
         password:
           type: string
           minLength: 6
-          example: securePass123
+          writeOnly: true
 
     LoginRequest:
       type: object
@@ -416,7 +418,7 @@ components:
           example: rahul@example.com
         password:
           type: string
-          example: securePass123
+          writeOnly: true
 
     AuthResponse:
       type: object
@@ -424,7 +426,6 @@ components:
         token:
           type: string
           description: JWT authentication token
-          example: eyJhbGciOiJIUzI1NiJ9.example.signature
         user:
           type: object
           properties:
@@ -711,14 +712,8 @@ components:
           type: string
           example: India has scored 156 runs in the current innings.
 
-    securitySchemes:
-      BearerAuth:
+  securitySchemes:
+    BearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-
-                                    
-           
-
-
-

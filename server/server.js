@@ -1,3 +1,4 @@
+import { startDemo, stopSimulations } from "./services/simulationService.js";
 
 import express from "express";
 import mongoose from "mongoose";
@@ -23,20 +24,33 @@ import simulationRoutes from "./routes/simulationRoutes.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load environment variables
-dotenv.config({
-  path: path.join(__dirname, ".env")
-});
-
-if (!process.env.MONGO_URI?.trim() || !process.env.JWT_SECRET?.trim()) {
-  throw new Error("Missing required database or authentication configuration");
+const main = process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (main) {
+  dotenv.config({ quiet: true, path: path.join(__dirname, ".env") });
+  if (!process.env.MONGO_URI?.trim() || !process.env.JWT_SECRET?.trim()) {
+    throw new Error("Missing required database or authentication configuration");
+  }
+  if (process.env.NODE_ENV === "production") {
+    if (Buffer.byteLength(process.env.JWT_SECRET.trim()) < 32 ||
+        !process.env.CLIENT_URL || new URL(process.env.CLIENT_URL).origin !== process.env.CLIENT_URL ||
+        !process.env.CLIENT_URL.startsWith("https://")) {
+      throw new Error("Production requires a 32-byte minimum signing secret and an HTTPS client origin");
+    }
+    if (process.env.DEMO_AUTO_START === "true" && process.env.DEMO_WORKER !== "true")
+      throw new Error("Auto-start requires a designated demo worker");
+  }
 }
 
-const app = express();
+export const app = express();
 
 // Middleware
 app.use(cors({ origin: process.env.CLIENT_URL || "*" }));
+app.disable("x-powered-by");
 app.use(express.json());
+app.use((err, req, res, next) => {
+  if (!err.status) return next(err);
+  res.status(err.status).json({ message: "Invalid request body." });
+});
 
 // API Routes
 app.use("/api/auth", authRoutes);
@@ -76,7 +90,8 @@ const startServer = async () => {
       if (closing) return;
       closing = true;
       try {
-        await worker.stop();
+        await Promise.all([worker.stop(), stopSimulations()]);
+        io.nativeFeed.close();
         await new Promise(resolve => io.close(resolve));
         await mongoose.disconnect();
       } catch (error) {
@@ -87,6 +102,10 @@ const startServer = async () => {
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
 
+    if (process.env.DEMO_AUTO_START === "true" && !await startDemo() && !closing) {
+      throw new Error("Unable to start the demo worker");
+    }
+    if (closing) return;
     httpServer.listen(PORT, () => {
       console.log(`Krikbuzz server running on port ${PORT}`);
       console.log("Socket.IO server initialized successfully");
@@ -98,4 +117,4 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (main) startServer();

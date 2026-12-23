@@ -1,3 +1,4 @@
+import { findMatch } from "../services/demo.js";
 
 import mongoose from "mongoose";
 import Match from "../models/Match.js";
@@ -24,7 +25,7 @@ async function findChatMatch(id, res) {
     res.status(400).json({ message: "Invalid match ID." });
     return null;
   }
-  const match = await (id === "demo" ? Match.findOne({ isDemo: true }) : Match.findById(id));
+  const match = await (id === "demo" ? findMatch(id) : Match.findById(id));
   if (!match) res.status(404).json({ message: "Match not found." });
   return match;
 }

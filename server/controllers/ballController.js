@@ -1,10 +1,11 @@
-import { replayBalls } from "../services/ballReplay.js";
+import { findMatch } from "../services/demo.js";
+import { publicBall, replayBalls } from "../services/ballReplay.js";
 
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { settlePredictions } from "../services/predictionScoringService.js";
 import { lockMatch, SequenceConflict } from "../services/deliveryStorage.js";
-import { emitToMatch, publishSettlements } from "../services/websocketService.js";
+import { publishCommit } from "../services/websocketService.js";
 
 // GET: Fetch ball-by-ball data
 export const getMatchBalls = async (req, res) => {
@@ -12,12 +13,12 @@ export const getMatchBalls = async (req, res) => {
     const { id } = req.params;
     const { since: cursor = "0" } = req.query;
     const since = Number(cursor);
-    if (!/^[a-f\d]{24}$/i.test(id) || typeof cursor !== "string" ||
+    if ((id !== "demo" && !/^[a-f\d]{24}$/i.test(id)) || typeof cursor !== "string" ||
         !/^\d+$/.test(cursor) || !Number.isSafeInteger(since)) {
       return res.status(400).json({ message: "Invalid match ID or sequence cursor" });
     }
 
-    const match = await Match.findById(id);
+    const match = await findMatch(id);
 
     if (!match) {
       return res.status(404).json({
@@ -41,7 +42,7 @@ export const createBall = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const match = await Match.findById(id);
+    const match = await findMatch(id);
 
     if (!match) {
       return res.status(404).json({
@@ -86,17 +87,19 @@ export const createBall = async (req, res) => {
         _id: match._id, isDemo: true, provider: { $ne: "sportmonks" },
         status: { $ne: "completed" }
       }, session);
+      const last = await Ball.findOne({ match: demo._id }).sort({ seq: -1 }).session(session);
+      preparedBalls.sort((a, b) => a.seq - b.seq);
+      if (preparedBalls.some((b, i) => !Number.isSafeInteger(b.seq) ||
+          b.seq <= (i ? preparedBalls[i - 1].seq : last?.seq ?? 0) ||
+          !/^[1-6]$/.test(String(b.ballInOver)))) {
+        throw new SequenceConflict("Invalid delivery position or stale sequence.");
+      }
       const balls = await Ball.insertMany(preparedBalls, { session });
       return { balls, settlements: await settlePredictions(demo, session) };
     });
 
-    // Broadcast newly saved balls to connected clients
-    emitToMatch(match._id.toString(), "ballUpdate", {
-      matchId: match._id,
-      balls
-    });
-
-    publishSettlements(match._id, settlements);
+    publishCommit(match._id, { inserted: balls.map(publicBall).sort((a, b) => a.seq - b.seq),
+      corrected: [], settlements });
     return res.status(201).json({
       message: "Balls saved successfully",
       totalInserted: balls.length,
@@ -105,7 +108,7 @@ export const createBall = async (req, res) => {
 
   } catch (error) {
     if (error instanceof SequenceConflict) {
-      return res.status(409).json({ message: "Demo match is no longer available." });
+      return res.status(409).json({ message: error.message });
     }
     console.error("Bulk Ball Insert Error:", error.name);
 

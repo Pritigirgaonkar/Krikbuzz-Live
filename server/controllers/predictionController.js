@@ -1,3 +1,4 @@
+import { findMatch, cycleBalls, offset } from "../services/demo.js";
 import mongoose from "mongoose";
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
@@ -81,7 +82,7 @@ const validateEligibility = (match, innings, over) => {
   const legalBalls = inningsData?.score?.legalBalls ?? 0;
 
   if (legalBalls > over * 6) {
-    throw new PredictionError(400, "Prediction is closed. This over has already started.");
+    throw new PredictionError(409, "Prediction is closed. This over has already started.");
   }
 };
 
@@ -117,11 +118,10 @@ export const createPrediction = async (req, res) => {
       });
     }
 
-    const matchFilter = id === "demo" ? { isDemo: true } : { _id: id };
 
     const prediction = await mongoose.connection.transaction(
       async (session) => {
-        const match = await Match.findOne(matchFilter).session(session);
+        const match = await findMatch(id).session(session);
 
         if (!match) {
           throw new PredictionError(404, "Match not found.");
@@ -144,11 +144,12 @@ export const createPrediction = async (req, res) => {
         const started = await Ball.exists({
           match: match._id,
           innings,
+          ...cycleBalls(match),
           over: { $gte: over }
         }).session(session);
 
         if (started) {
-          throw new PredictionError(400, "Prediction is closed. This over has already started.");
+          throw new PredictionError(409, "Prediction is closed. This over has already started.");
         }
 
         // The existing compound unique index prevents duplicates.
@@ -157,7 +158,8 @@ export const createPrediction = async (req, res) => {
             match: match._id,
             user: req.user._id,
             innings,
-            over,
+            over: over + offset(match),
+            ...(match.demoCycle && { demoCycle: match.demoCycle }),
             bucket,
             points: 0,
             isScored: false,
@@ -179,7 +181,7 @@ export const createPrediction = async (req, res) => {
       prediction: {
         id: prediction._id,
         innings: prediction.innings,
-        over: prediction.over,
+        over,
         bucket: prediction.bucket,
         points: prediction.points,
         isScored: prediction.isScored,

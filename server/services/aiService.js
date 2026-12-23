@@ -56,9 +56,13 @@ export async function askCricketQuestion(question, match, balls) {
   const number = scope && (Number(scope[2]) || parseInt(scope[1], 10) ||
     ["first", "second", "third", "fourth"].indexOf(scope[1]) + 1);
   if (scope) q = q.slice(0, scope.index);
+  // Match the OpenAPI team question against actual batting sides only.
+  const team = q.match(/^how many runs (?:has|have|did) (.+) score(?:d)?$/)?.[1];
+  if (team) q = "score";
   const topic = requestsByTopic.find(([, pattern]) => pattern.test(q))?.[0];
   if (!topic || match.status === "upcoming") return unavailable;
-  const innings = (match.innings ?? []).filter(i => !number || i.inningsNumber === number);
+  const innings = (match.innings ?? []).filter(i =>
+    (!number || i.inningsNumber === number) && (!team || i.battingTeam?.trim().toLowerCase() === team));
   const lines = [];
   for (const { inningsNumber, battingTeam, score } of innings) {
     const { runs, wickets, legalBalls } = score ?? {};

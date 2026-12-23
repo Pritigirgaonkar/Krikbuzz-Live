@@ -1,3 +1,4 @@
+import { findMatch } from "../services/demo.js";
 
 import Match from "../models/Match.js";
 
@@ -23,9 +24,14 @@ export const getMatches = async (req, res) => {
       matchDate: 1
     });
 
+    const demo = matches.some(m => m.isDemo) ? await findMatch("demo").select("_id").lean() : null;
+    const publicMatches = matches.map(m => {
+      const { demoOwner, demoLeaseUntil, ...fields } = m.toJSON();
+      return { ...fields, id: String(m._id) === String(demo?._id) ? "demo" : String(m._id) };
+    });
     return res.status(200).json({
       totalMatches: matches.length,
-      matches
+      matches: publicMatches
     });
 
   } catch (error) {

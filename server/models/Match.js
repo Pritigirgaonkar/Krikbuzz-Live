@@ -45,6 +45,14 @@ const scoreSchema = new mongoose.Schema(
     { _id: false}
 );
 
+scoreSchema.virtual("overs").get(function () {
+  return Math.floor(this.legalBalls / 6) + "." + this.legalBalls % 6;
+});
+scoreSchema.virtual("runRate").get(function () {
+  return this.legalBalls ? Number((this.runs * 6 / this.legalBalls).toFixed(2)) : 0;
+});
+scoreSchema.set("toJSON", { virtuals: true });
+
 const inningsSchema = new mongoose.Schema(
     {
         inningsNumber: {
@@ -133,6 +141,10 @@ const matchSchema = new mongoose.Schema(
           default: []  
         },
 
+        demoOwner: String,
+        demoLeaseUntil: Date,
+        demoCycle: Number,
+        demoStart: Number,
         isDemo: {
           type: Boolean,
           default: false  

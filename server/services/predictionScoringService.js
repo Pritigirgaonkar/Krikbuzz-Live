@@ -1,3 +1,4 @@
+import { cycleBalls, cyclePicks, publicPick } from "./demo.js";
 import Ball from "../models/Ball.js";
 import Prediction from "../models/Prediction.js";
 
@@ -57,12 +58,12 @@ export function planSettlements(match, balls, predictions) {
 export async function settlePredictions(match, session) {
   if (!session?.inTransaction()) throw new Error("Settlement requires a transaction");
   const predictions = await Prediction.find({
-    match: match._id, settlementStatus: { $in: ["pending", "settled", "cancelled"] }
+    match: match._id, ...cyclePicks(match), settlementStatus: { $in: ["pending", "settled", "cancelled"] }
   }).session(session).lean();
   if (!predictions.length) return [];
-  const balls = await Ball.find({ match: match._id })
+  const balls = await Ball.find({ match: match._id, ...cycleBalls(match) })
     .select("innings over runs isLegal isWicket").session(session).lean();
-  const changes = planSettlements(match, balls, predictions);
+  const changes = planSettlements(match, balls, predictions.map(publicPick));
   if (!changes.length) return [];
   const operations = changes.map(({ predictionId, previousStatus, result }) => {
     const update = { $set: result };

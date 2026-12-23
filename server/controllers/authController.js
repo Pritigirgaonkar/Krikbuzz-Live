@@ -20,11 +20,13 @@ const generateToken = (user) => {
 
 export const signupUser = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body ?? {};
 
-    if (!name || !email || !password) {
+    if (typeof name !== "string" || !name.trim() || name.length > 100 ||
+        typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+        typeof password !== "string" || !password || Buffer.byteLength(password) > 72) {
       return res.status(400).json({
-        message: "Name, email and password are required",
+        message: "Provide a valid name, email and password (maximum 72 bytes).",
       });
     }
 
@@ -84,9 +86,10 @@ export const signupUser = async (req, res) => {
 
 export const loginUser = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body ?? {};
 
-    if (!email || !password) {
+    if (typeof email !== "string" || !email.trim() || email.length > 254 ||
+        typeof password !== "string" || !password) {
       return res.status(400).json({
         message: "Email and password are required",
       });

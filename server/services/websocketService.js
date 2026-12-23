@@ -1,3 +1,5 @@
+import { attachNative } from "../sockets/native.js";
+import { findMatch } from "./demo.js";
 import { queueCommentary } from "./commentaryService.js";
 import Match from "../models/Match.js";
 import { replayBalls } from "./ballReplay.js";
@@ -9,11 +11,18 @@ let io;
 
 export const initializeSocket = (httpServer) => {
   io = new Server(httpServer, {
+    destroyUpgrade: false,
+    allowRequest(req, done) {
+      const origin = process.env.CLIENT_URL;
+      done(null, !req.headers.origin || !origin || origin === "*" || req.headers.origin === origin);
+    },
     cors: {
       origin: process.env.CLIENT_URL || "*",
       methods: ["GET", "POST"]
     }
   });
+
+  io.nativeFeed = attachNative(httpServer);
 
   // Optional JWT verification.
   // Public users can connect for live match updates.
@@ -30,7 +39,7 @@ export const initializeSocket = (httpServer) => {
     }
 
     try {
-      socket.user = jwt.verify(token, process.env.JWT_SECRET);
+      socket.user = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
       next();
     } catch (error) {
       next(new Error("Invalid authentication token"));
@@ -47,7 +56,14 @@ export const initializeSocket = (httpServer) => {
     // Legacy string joins are live-only. Cursor joins buffer commits while reading history.
     socket.on("joinMatch", async input => {
       const legacy = typeof input === "string";
-      const id = legacy ? input : input?.matchId;
+      let id = legacy ? input : input?.matchId;
+      if (id === "demo") {
+        const request = socket.data.demoRequest = {};
+        const demo = await findMatch(id).select("_id").lean().catch(() => null);
+        if (!socket.connected || request !== socket.data.demoRequest) return;
+        if (!demo) return socket.emit("socketError", { message: "Demo unavailable" });
+        id = socket.data.demoId = String(demo._id);
+      }
       const since = legacy ? 0 : input?.since ?? 0;
       if (typeof id !== "string" || !/^[a-f\d]{24}$/i.test(id) ||
           !Number.isSafeInteger(since) || since < 0) {
@@ -86,6 +102,10 @@ export const initializeSocket = (httpServer) => {
     });
 
     socket.on("leaveMatch", id => {
+      if (id === "demo") {
+        socket.data.demoRequest = null;
+        id = socket.data.demoId;
+      }
       if (typeof id !== "string") return;
       const matchId = id.toLowerCase();
       subscriptions.delete(matchId);
@@ -147,6 +167,7 @@ function deliver(socket, state, event, payload) {
 export function publishCommit(matchId, { inserted, corrected, score, transition, finished, settlements }) {
   if (!io) return;
   const id = String(matchId);
+  io.nativeFeed.publish(id, inserted, corrected);
   const namespace = io.of("/");
   for (const sid of namespace.adapter.rooms.get("match:" + id) ?? []) {
     const socket = namespace.sockets.get(sid);

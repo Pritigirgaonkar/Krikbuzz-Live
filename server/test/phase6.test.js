@@ -146,7 +146,7 @@ test("abuse returns 422 and unavailable moderation fails closed", options, async
 test("AI rejects injection and fabricated wording, uses verified totals without extras", options, async t => {
   const { post, choose } = await setup(t);
   async function ask(question) {
-    const response = await post({ question }, "", "/ask");
+    const response = await post({ question }, undefined, "/ask");
     assert.equal(response.status, 200);
     return (await response.json()).answer;
   }
@@ -194,4 +194,14 @@ test("ball arrives before Gemini resolves, fallback emits once and corrections r
   await flush();
   assert.equal(lines(home).length, 2);
   assert.equal(lines(away).length, 0);
+});
+
+test("fresh commentary cache replays the stored line after a restart", async t => {
+  const { queueCommentary } = await import("../services/commentaryService.js");
+  const cached = await import("../services/commentaryService.js?fresh");
+  const delivery = { ...ball, seq: 15, commentary: "Stored delivery." };
+  t.mock.method(gemini, "choose", async (_, choices) => choices[1]);
+  const line = await new Promise(resolve => queueCommentary(match, delivery, resolve));
+  assert.notEqual(line.commentary, delivery.commentary);
+  assert.equal(cached.replayCommentary(match, delivery), delivery.commentary);
 });

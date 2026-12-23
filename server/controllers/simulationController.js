@@ -1,7 +1,8 @@
+import { findMatch } from "../services/demo.js";
 
 import mongoose from "mongoose";
 import Match from "../models/Match.js";
-import { startMatchSimulation } from "../services/simulationService.js";
+import { designated, startMatchSimulation } from "../services/simulationService.js";
 
 export const startSimulation = async (req, res) => {
   try {
@@ -10,7 +11,7 @@ export const startSimulation = async (req, res) => {
     let match;
 
     if (id === "demo") {
-      match = await Match.findOne({ isDemo: true });
+      match = await findMatch(id);
     } else if (mongoose.isValidObjectId(id)) {
       match = await Match.findById(id);
     } else {
@@ -29,6 +30,7 @@ export const startSimulation = async (req, res) => {
       return res.status(403).json({ message: "Only demo matches allow manual changes." });
     }
 
+    if (!designated()) return res.status(409).json({ message: "Use the designated demo worker." });
     const started = await startMatchSimulation(match._id.toString());
 
     if (!started) {
