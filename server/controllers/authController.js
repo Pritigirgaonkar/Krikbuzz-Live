@@ -66,7 +66,7 @@ export const signupUser = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Signup Error:", error);
+    console.error("Signup Error:", error.name);
 
     if (error.code === 11000) {
       return res.status(400).json({
@@ -123,7 +123,7 @@ export const loginUser = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Login Error:", error);
+    console.error("Login Error:", error.name);
 
     return res.status(500).json({
       message: "Internal server error",

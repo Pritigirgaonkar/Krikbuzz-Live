@@ -20,13 +20,21 @@ const predictionSchema = new mongoose.Schema(
             type: Number,
             required: true,
             min: 1, 
-            max: 4
+            max: 4,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Innings must be an integer."
+            }
         },
         
         over: {
             type: Number,
             required: true,
-            min: 0
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Over must be an integer."
+            }
         },
 
         bucket: {
@@ -42,8 +50,31 @@ const predictionSchema = new mongoose.Schema(
         },
 
         isScored: {
-          type: Boolean,
-          default: false
+            type: Boolean,
+            default: false
+        },
+
+        settlementStatus: {
+            type: String,
+            enum: ["pending", "settled", "cancelled"]
+        },
+
+        actualRuns: {
+            type: Number,
+            min: 0,
+            validate: {
+                validator: Number.isSafeInteger,
+                message: "Actual runs must be an integer."
+            }
+        },
+
+        actualBucket: {
+            type: String,
+            enum: ["0-5", "6-10", "11+"]
+        },
+
+        settledAt: {
+            type: Date
         }
 
     },

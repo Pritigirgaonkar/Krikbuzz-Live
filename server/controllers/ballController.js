@@ -1,11 +1,21 @@
+import { replayBalls } from "../services/ballReplay.js";
 
 import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
+import { settlePredictions } from "../services/predictionScoringService.js";
+import { lockMatch, SequenceConflict } from "../services/deliveryStorage.js";
+import { emitToMatch, publishSettlements } from "../services/websocketService.js";
 
+// GET: Fetch ball-by-ball data
 export const getMatchBalls = async (req, res) => {
   try {
     const { id } = req.params;
-    const since = Math.max(0, Number(req.query.since) || 0);
+    const { since: cursor = "0" } = req.query;
+    const since = Number(cursor);
+    if (!/^[a-f\d]{24}$/i.test(id) || typeof cursor !== "string" ||
+        !/^\d+$/.test(cursor) || !Number.isSafeInteger(since)) {
+      return res.status(400).json({ message: "Invalid match ID or sequence cursor" });
+    }
 
     const match = await Match.findById(id);
 
@@ -15,25 +25,92 @@ export const getMatchBalls = async (req, res) => {
       });
     }
 
-    const balls = await Ball.find({
-      match: match._id,
-      seq: { $gt: since }
-    })
-      .sort({ seq: 1 })
-      .lean();
+    return res.status(200).json({ balls: await replayBalls(match._id, since) });
+  } catch (error) {
+    console.error("Get Match Balls Error:", error.name);
 
-    return res.status(200).json({
+    return res.status(500).json({
+      message: "Failed to fetch ball data"
+    });
+  }
+};
+
+
+// POST: Insert multiple balls into MongoDB
+export const createBall = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const match = await Match.findById(id);
+
+    if (!match) {
+      return res.status(404).json({
+        message: "Match not found"
+      });
+    }
+
+    if (!match.isDemo || match.provider === "sportmonks") {
+      return res.status(403).json({ message: "Only demo matches allow manual changes." });
+    }
+
+    const ballsData = Array.isArray(req.body)
+      ? req.body
+      : req.body.balls;
+
+    if (!Array.isArray(ballsData) || ballsData.length === 0) {
+      return res.status(400).json({
+        message: "Please provide a non-empty balls array"
+      });
+    }
+
+    const preparedBalls = ballsData.map((ball) => ({
+      match: match._id,
+      seq: ball.seq,
+      innings: ball.innings,
+      over: ball.over,
+      ballInOver: ball.ballInOver,
+      batter: ball.batter,
+      bowler: ball.bowler,
+      runs: ball.runs ?? 0,
+      batterRuns: ball.batterRuns ?? 0,
+      extras: ball.extras ?? 0,
+      extraType: ball.extraType ?? "none",
+      isLegal: ball.isLegal ?? true,
+      isWicket: ball.isWicket ?? false,
+      wicketType: ball.wicketType ?? null,
+      commentary: ball.commentary ?? ""
+    }));
+
+    const { balls, settlements } = await Match.db.transaction(async session => {
+      const demo = await lockMatch({
+        _id: match._id, isDemo: true, provider: { $ne: "sportmonks" },
+        status: { $ne: "completed" }
+      }, session);
+      const balls = await Ball.insertMany(preparedBalls, { session });
+      return { balls, settlements: await settlePredictions(demo, session) };
+    });
+
+    // Broadcast newly saved balls to connected clients
+    emitToMatch(match._id.toString(), "ballUpdate", {
       matchId: match._id,
-      since,
-      totalBalls: balls.length,
+      balls
+    });
+
+    publishSettlements(match._id, settlements);
+    return res.status(201).json({
+      message: "Balls saved successfully",
+      totalInserted: balls.length,
       balls
     });
 
   } catch (error) {
-    console.error("Get Match Balls Error:", error.message);
+    if (error instanceof SequenceConflict) {
+      return res.status(409).json({ message: "Demo match is no longer available." });
+    }
+    console.error("Bulk Ball Insert Error:", error.name);
 
-    return res.status(500).json({
-      message: "Failed to fetch match balls"
+    return res.status(400).json({
+      message: "Failed to save balls"
     });
   }
 };

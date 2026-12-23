@@ -16,6 +16,11 @@ const ballSchema = new mongoose.Schema(
           min: 1  
         },
 
+        providerBallId: {
+          type: Number,
+          min: 1
+        },
+
         innings: {
           type: Number,
           required: true,
@@ -107,9 +112,22 @@ const ballSchema = new mongoose.Schema(
     }
 );
 
+
 ballSchema.index(
-    {match: 1, seq: 1},
-    {unique: true}
+  { match: 1, seq: 1 },
+  {
+    unique: true
+  }
+);
+
+ballSchema.index(
+  { match: 1, providerBallId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      providerBallId: { $type: "number" }
+    }
+  }
 );
 
 const Ball = mongoose.model("Ball", ballSchema);

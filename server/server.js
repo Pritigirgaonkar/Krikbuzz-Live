@@ -1,39 +1,56 @@
 
 import express from "express";
+import mongoose from "mongoose";
+import { getLiveWorker } from "./services/liveSyncService.js";
 import dotenv from "dotenv";
 import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
+import { createServer } from "http";
 
 import connectDB from "./config/db.js";
+import { initializeSocket } from "./services/websocketService.js";
+
 import authRoutes from "./routes/authRoutes.js";
 import matchRoutes from "./routes/matchRoutes.js";
 import ballRoutes from "./routes/ballRoutes.js";
+import predictionRoutes, { personalPredictionRoutes } from "./routes/predictionRoutes.js";
+import leaderboardRoutes, { globalLeaderboardRoutes } from "./routes/leaderboardRoutes.js";
+import chatRoutes from "./routes/chatRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
+import simulationRoutes from "./routes/simulationRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load .env from the server folder
+// Load environment variables
 dotenv.config({
   path: path.join(__dirname, ".env")
 });
 
-console.log(
-  "Cricket API Key Loaded:",
-  Boolean(process.env.CRICKET_API_KEY)
-);
+if (!process.env.MONGO_URI?.trim() || !process.env.JWT_SECRET?.trim()) {
+  throw new Error("Missing required database or authentication configuration");
+}
 
 const app = express();
 
 // Middleware
-app.use(cors());
+app.use(cors({ origin: process.env.CLIENT_URL || "*" }));
 app.use(express.json());
 
+// API Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchRoutes);
 app.use("/api/matches", ballRoutes);
+app.use("/api/matches", predictionRoutes);
+app.use("/api/matches", leaderboardRoutes);
+app.use("/api/predictions", personalPredictionRoutes);
+app.use("/api/leaderboard", globalLeaderboardRoutes);
+app.use("/api/matches", chatRoutes);
+app.use("/api/matches", aiRoutes);
+app.use("/api/matches", simulationRoutes);
 
-// Health check API
+// Health check
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     status: "ok",
@@ -41,19 +58,42 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Server configuration
 const PORT = process.env.PORT || 5000;
 
-// Connect database first, then start server
+// Create one HTTP server for Express and Socket.IO
+const httpServer = createServer(app);
+
 const startServer = async () => {
   try {
     await connectDB();
 
-    app.listen(PORT, () => {
+    // Initialize Socket.IO
+    const io = initializeSocket(httpServer);
+    const worker = getLiveWorker();
+    const enabled = process.env.LIVE_POLL_ENABLED === "true";
+    let closing = false;
+    const shutdown = async () => {
+      if (closing) return;
+      closing = true;
+      try {
+        await worker.stop();
+        await new Promise(resolve => io.close(resolve));
+        await mongoose.disconnect();
+      } catch (error) {
+        console.error("Shutdown failed", error.name);
+        process.exitCode = 1;
+      }
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+
+    httpServer.listen(PORT, () => {
       console.log(`Krikbuzz server running on port ${PORT}`);
+      console.log("Socket.IO server initialized successfully");
+      if (enabled) worker.start();
     });
   } catch (error) {
-    console.error("Server startup failed:", error.message);
+    console.error("Server startup failed:", error.name);
     process.exit(1);
   }
 };
