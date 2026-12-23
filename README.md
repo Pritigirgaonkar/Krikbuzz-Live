@@ -25,7 +25,7 @@ Use Node 24 (tested with 24.20.0), npm and a transaction-capable MongoDB replica
 | `NODE_ENV`, `PORT` | Set production mode explicitly. Port defaults to 5000. |
 | `CLIENT_URL` | Exact browser origin. Production requires HTTPS with no path or trailing slash. Development allows all origins when unset. |
 | `SPORTMONKS_API_TOKEN` | Needed for Sportmonks requests. |
-| `LIVE_POLL_ENABLED`, `LIVE_POLL_INTERVAL_MS`, `LIVE_POLL_HOURLY_BUDGET` | Opt-in provider polling on one process. Defaults are off, 60000 ms and 150 requests per hour. |
+| `LIVE_POLL_ENABLED`, `LIVE_POLL_INTERVAL_MS`, `LIVE_POLL_HOURLY_BUDGET` | Opt-in provider polling on one process. Defaults are off, 60000 ms and 120 attempts per hour. |
 | `GEMINI_ENABLED`, `GEMINI_API_KEY`, `GEMINI_MODEL` | Enable only with approved API access. Default model is `gemini-3.5-flash-lite`. Chat moderation needs Gemini. |
 | `DEMO_WORKER`, `DEMO_AUTO_START` | Designate one production instance. Automatic startup is opt-in and writes continuously. |
 
@@ -87,6 +87,27 @@ Socket.IO uses the default path. Supply `auth: {token}` when connecting for priv
 3. Only with continuous-write approval, set `DEMO_WORKER=true` and `DEMO_AUTO_START=true` on **one** instance. Startup reuses the lowest-ID non-Sportmonks demo or creates a simulation fixture if absent. Confirm the selected fixture before enabling. Manual starts require an administrator and an existing demo.
 4. The two-second scheduler skips overlapping ticks. A transaction checks a ten-second per-match ownership lease before writing. Synchronize worker clocks. After an abrupt restart the replacement may wait for the lease. The simulator reads the highest stored sequence and starts a fresh T20 cycle after completion. Historical deliveries remain available. Each cycle reserves 20 prediction over slots internally while public over numbers remain zero-based.
 5. Send SIGTERM or SIGINT for shutdown. Allow in-flight simulation and polling to finish before closing sockets and MongoDB. Disable automatic startup and restart to stop an automatic simulator. No public stop route exists.
+
+### Production live polling
+
+On 23 December 2026, both livescores and fixture responses reported an `X-RateLimit-Limit` of 180. Treat this as a shared ceiling until the account window and bucket scope are confirmed. The [Cricket API v2 rate-limit guide](https://docs.sportmonks.com/v2/cricket-api/api-rate-limit) describes hourly windows but its default quota differs from the observed headers.
+
+Serve the Home Page API and WebSocket on the worker instance. Its feed state and notifications are process-local. Route upgrades for `/ws/feed` as well as `/ws` and Socket.IO. After a cycle, `{"type":"feedUpdate"}` tells browsers to refresh `GET /api/matches`. Individual ball streams and Socket.IO score events still publish after transaction commit. The Home Page also refreshes from Express every 30 seconds to recover missed notifications.
+
+The response's `liveFeed` contains `state`, verified `activeIds` (provider IDs), and `lastSuccess` (UTC or null since restart). Only a ready feed with no active fixtures confirms an empty list. Disabled, starting, partial, unavailable and stale states are distinct. Partial cycles expose only verified matches and do not advance the full synchronization time. Scores expire after twice the adaptive interval plus ten seconds without verification. Discovery follows newly listed fixtures and continues following pending ones through completion. Restart recovery considers stored live fixtures started within the last seven days.
+
+Leave `LIVE_POLL_ENABLED=false` during local development and on every process except one designated worker. After approval, start with `LIVE_POLL_INTERVAL_MS=60000` and `LIVE_POLL_HOURLY_BUDGET=120` if the subscription has sufficient remaining quota. Check the account's actual plan and reserve capacity for manual imports and other clients. The code's maximum of 150 attempts per rolling hour is a local guard, not a confirmed provider entitlement.
+
+Each cycle uses one livescores discovery request plus one detail request per pending fixture, including previously live matches awaiting a final result. At a 120-attempt budget the worker waits at least the following intervals after each cycle, before retries or backoff.
+
+| Pending fixtures | Minimum delay | Approximate attempts/hour |
+| ---: | ---: | ---: |
+| 0 | 60 s | 60 |
+| 1 | 60 s | 120 |
+| 2 | 90 s | 120 |
+| 4 | 150 s | 120 |
+
+The worker uses the larger of the configured interval and `ceil((1 + pending) × 3600000 / budget)` milliseconds. Accepted intervals range from 10 seconds to one hour, and budgets from 2 to 150. Each retry counts against the budget. HTTP 429 pauses requests for Retry-After or one hour. The counter lives in memory and resets on restart, so monitor aggregate usage across restarts and separate API callers. Browser refreshes read Express and do not trigger provider polling.
 
 ## Verification
 

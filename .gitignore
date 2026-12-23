@@ -1,0 +1,71 @@
+# Dependencies, generated bundles and tool caches
+node_modules/
+dist/
+build/
+.next/
+coverage/
+.nyc_output/
+.vite/
+.cache/
+.eslintcache
+*.tsbuildinfo
+
+# Local environment and credentials. Keep reviewed examples.
+.env
+.env.*
+!.env.example
+.envrc
+.npmrc
+*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Test output and local visual previews. Keep client/public assets.
+playwright-report/
+blob-report/
+test-results/
+playwright/.cache/
+**/test/screenshots/
+**/tests/screenshots/
+/screenshots/
+/references/
+/ui-previews/
+/downloads/
+/arena-[0-9]*.png
+/login-[0-9]*.png
+/signup-[0-9]*.png
+/Screenshot *.png
+
+# Temporary files, logs, archives and local database backups
+*.log
+*.tmp
+*.temp
+*.bak
+*~
+tmp/
+temp/
+*.zip
+*.7z
+*.tar.gz
+dump/
+*.bson
+*.dump
+*.sql
+*.sqlite*
+*.db
+*.archive
+*.archive.gz
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.vs/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
+/.github/modernize/.runtime/
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache

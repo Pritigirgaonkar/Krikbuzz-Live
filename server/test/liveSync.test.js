@@ -10,6 +10,30 @@ import Match from "../models/Match.js";
 import Prediction from "../models/Prediction.js";
 import { initializeSocket } from "../services/websocketService.js";
 import { createLiveWorker } from "../services/liveSyncService.js";
+import { getMatchStatus, mapFixture } from "../services/fixtureMapper.js";
+
+test("fixture import requires explicit status and keeps team identity without invented scores", async () => {
+  const fixture = {
+    id: 12, localteam: { id: 10, name: "TBC", image_path: "https://cdn.sportmonks.com/images/team.png" },
+    visitorteam: { id: 20, name: "TBC" }, status: "NS", starting_at: new Date(Date.now() + 86400000).toISOString()
+  };
+  const scheduled = await mapFixture(fixture);
+  assert.equal(scheduled.status, "upcoming");
+  assert.equal(scheduled.providerStatus, "NS");
+  assert.equal(scheduled.teamA.providerTeamId, "10");
+  assert.equal(scheduled.teamA.imagePath, fixture.localteam.image_path);
+  for (const starting_at of [null, "invalid", "2018-01-01T06:00:00Z", "2018-10-14T12:30:00Z"]) {
+    assert.equal(await mapFixture({ ...fixture, starting_at }), null);
+  }
+  for (const status of ["Unknown", "Incomplete", "Postponed", "Delayed"]) {
+    assert.equal(await mapFixture({ ...fixture, status }), null);
+  }
+  assert.equal(getMatchStatus({ status: "Finished", live: true }), "completed");
+  assert.equal(getMatchStatus({ status: "Innings Break", live: true }), "live");
+  assert.equal(getMatchStatus({ status: "2nd Innings" }), "live");
+  assert.equal(await mapFixture({ ...fixture, status: "Live", runs: [{ team_id: 10, wickets: 1 }] }), null);
+  assert.equal(await mapFixture({ ...fixture, status: "Live", runs: [{ team_id: 99, score: 1, wickets: 0 }] }), null);
+});
 
 // The server package ships the browser client. Node 24 supplies WebSocket.
 const require = createRequire(import.meta.url);
@@ -17,6 +41,33 @@ const { io: connect } = require(resolve(dirname(require.resolve("socket.io")), "
 const active = async () => [];
 const discover = async () => [{ id: 1 }];
 const immediate = async () => {};
+
+test("poll health separates fresh empty, partial, failed, stale and stopped feeds", async t => {
+  let time = 0, list = [], down = false;
+  const worker = createLiveWorker({ now: () => time, active, discover: async () => {
+    if (down) throw new Error("offline");
+    return list;
+  }, sync: async id => id === "1" ? "live" : "pending" });
+  t.after(() => worker.stop());
+  assert.equal(worker.status().state, "disabled");
+  worker.start();
+  assert.equal(worker.status().state, "starting");
+  await worker.runOnce();
+  const empty = worker.status();
+  assert.equal(empty.state, "ready");
+  assert.deepEqual(empty.activeIds, []);
+  list = [{ id: 1 }, { id: 2 }];
+  time = 1000;
+  await worker.runOnce();
+  assert.deepEqual(worker.status(), { ...empty, state: "partial", activeIds: ["1"] });
+  down = true;
+  await assert.rejects(worker.runOnce());
+  assert.equal(worker.status().state, "unavailable");
+  time = 200000;
+  assert.equal(worker.status().state, "stale");
+  await worker.stop();
+  assert.equal(worker.status().state, "disabled");
+});
 
 test("discovery, single flight, retries, budget, cooldown and stop", async () => {
   let calls = 0, clock = 0;
@@ -88,6 +139,22 @@ function snapshot(n, finished = false) {
   }
   return fixture;
 }
+
+test("finished card reconciles a zero no-ball counter only with verified penalties", async () => {
+  const { mapDeliveries } = await import("../services/deliveryMapper.js");
+  const f = snapshot(1, true);
+  const event = structuredClone(f.balls[0]);
+  event.id++;
+  Object.assign(event.score, { name: "1 No Ball + 1 Run", runs: 2, noball: 1, noball_runs: 1 });
+  f.balls.unshift(event);
+  f.batting[0].score = 2;
+  f.runs[0].score = f.scoreboards[0].total = 3;
+  f.scoreboards[1].noball_runs = 1;
+  const match = await mapFixture(f);
+  assert.equal(mapDeliveries(match, f).totals[0].legalBalls, 1);
+  f.scoreboards[1].noball_runs = 0;
+  assert.throws(() => mapDeliveries(match, f), /reconciliation/);
+});
 
 test("committed live updates, overlap replay, corrections and completion", { timeout: 20000 }, async t => {
   let match, docs = [], staged, commitTime, block, failCommit = false;

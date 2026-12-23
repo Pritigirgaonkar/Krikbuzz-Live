@@ -26,6 +26,10 @@ export function attachNative(server) {
     ws.alive = true;
     ws.on("pong", () => { ws.alive = true; });
     ws.on("error", () => ws.terminate());
+    if (id === null) {
+      ws.home = true;
+      return;
+    }
     const match = await findMatch(id).select("_id").lean();
     if (ws.readyState !== WebSocket.OPEN) return;
     if (!match) return ws.close(1008, "Unknown match");
@@ -54,9 +58,11 @@ export function attachNative(server) {
   function upgrade(req, socket, head) {
     if (req.url.startsWith("/socket.io/")) return;
     const reject = () => socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
-    if (req.url.split("?")[0] !== "/ws") return reject();
+    const home = req.url === "/ws/feed";
+    if (!home && req.url.split("?")[0] !== "/ws") return reject();
     if (req.headers.origin && process.env.CLIENT_URL && process.env.CLIENT_URL !== "*" &&
         req.headers.origin !== process.env.CLIENT_URL) return reject();
+    if (home) return wss.handleUpgrade(req, socket, head, ws => subscribe(ws, null));
     const params = new URLSearchParams(req.url.split("?").slice(1).join("?"));
     const id = params.get("matchId");
     const cursor = params.get("since") ?? "0";
@@ -80,6 +86,13 @@ export function attachNative(server) {
   }
   server.once("close", close);
   return {
+    notifyHome() {
+      for (const ws of wss.clients) {
+        if (!ws.home || ws.readyState !== WebSocket.OPEN) continue;
+        if (ws.bufferedAmount > maxBuffered) ws.terminate();
+        else ws.send(JSON.stringify({ type: "feedUpdate" }));
+      }
+    },
     close() { server.off("close", close); close(); },
     publish(key, inserted, corrected) {
       for (const ws of rooms.get(key) ?? []) {

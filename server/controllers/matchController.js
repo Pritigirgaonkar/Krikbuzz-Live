@@ -1,4 +1,5 @@
 import { findMatch } from "../services/demo.js";
+import { getLiveWorker } from "../services/liveSyncService.js";
 
 import Match from "../models/Match.js";
 
@@ -24,18 +25,26 @@ export const getMatches = async (req, res) => {
       matchDate: 1
     });
 
-    const demo = matches.some(m => m.isDemo) ? await findMatch("demo").select("_id").lean() : null;
+    // The unfiltered Home Page already has every candidate. Match findMatch's
+    // lowest ObjectId rule without a second Atlas round trip.
+    const candidates = matches.filter(m => m.isDemo && m.provider !== "sportmonks");
+    let demo = null;
+    if (candidates.length) {
+      demo = status ? await findMatch("demo").select("_id").lean()
+        : candidates.reduce((a, b) => String(a._id) < String(b._id) ? a : b);
+    }
     const publicMatches = matches.map(m => {
       const { demoOwner, demoLeaseUntil, ...fields } = m.toJSON();
       return { ...fields, id: String(m._id) === String(demo?._id) ? "demo" : String(m._id) };
     });
     return res.status(200).json({
+      liveFeed: getLiveWorker().status(),
       totalMatches: matches.length,
       matches: publicMatches
     });
 
   } catch (error) {
-    console.error("Get Matches Error:", error.message);
+    console.error("Get Matches Error:", error.name);
 
     return res.status(500).json({
       message: "Internal server error"

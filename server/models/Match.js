@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 
 const teamSchema = new mongoose.Schema(
     {
+        providerTeamId: String,
+        imagePath: String,
         name:{
          type: String,
          required: true,
@@ -123,6 +125,8 @@ const matchSchema = new mongoose.Schema(
             required: true
         },
 
+        providerStatus: String,
+        providerLive: Boolean,
         status: {
           type: String,
           enum: ["upcoming", "live", "completed"],

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <title>West Indies regional monogram</title>
+  <circle cx="20" cy="20" r="20" fill="#791c42"/>
+  <circle cx="20" cy="20" r="18" stroke="#f3c465" fill="none"/>
+  <path fill="#fff2cc" d="M6 13h4l2 10 2-8h4l2 8 2-10h4l-4 15h-4l-2-8-2 8h-4zm22 0h4v15h-4z"/>
+  <path stroke="#f3c465" stroke-width="2" d="M14 32h12"/>
+</svg>

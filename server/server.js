@@ -53,6 +53,12 @@ app.use((err, req, res, next) => {
 });
 
 // API Routes
+if (main) app.use("/api", (req, res, next) => {
+  if (mongoose.connection.readyState === 1) return next();
+  res.set("Retry-After", "5").status(503).json({
+    status: "degraded", message: "Database temporarily unavailable."
+  });
+});
 app.use("/api/auth", authRoutes);
 app.use("/api/matches", matchRoutes);
 app.use("/api/matches", ballRoutes);
@@ -79,7 +85,7 @@ const httpServer = createServer(app);
 
 const startServer = async () => {
   try {
-    await connectDB();
+    const startup = new AbortController();
 
     // Initialize Socket.IO
     const io = initializeSocket(httpServer);
@@ -89,6 +95,7 @@ const startServer = async () => {
     const shutdown = async () => {
       if (closing) return;
       closing = true;
+      startup.abort();
       try {
         await Promise.all([worker.stop(), stopSimulations()]);
         io.nativeFeed.close();
@@ -102,15 +109,18 @@ const startServer = async () => {
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
 
+    httpServer.listen(PORT, () => {
+      console.log(`Krikbuzz server running on port ${PORT}`);
+      console.log("Socket.IO server initialized successfully");
+    });
+    await connectDB(startup.signal);
+    if (closing) return;
+
     if (process.env.DEMO_AUTO_START === "true" && !await startDemo() && !closing) {
       throw new Error("Unable to start the demo worker");
     }
     if (closing) return;
-    httpServer.listen(PORT, () => {
-      console.log(`Krikbuzz server running on port ${PORT}`);
-      console.log("Socket.IO server initialized successfully");
-      if (enabled) worker.start();
-    });
+    if (enabled) worker.start(() => io.nativeFeed.notifyHome());
   } catch (error) {
     console.error("Server startup failed:", error.name);
     process.exit(1);

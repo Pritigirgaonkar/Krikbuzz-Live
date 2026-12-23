@@ -106,7 +106,11 @@ export function mapDeliveries(match, fixture, { live = false } = {}) {
     const players = batting.filter(p => p.scoreboard === label);
     requireData((partial || players.length) && players.every(p => (batters.get(p.player_id) ?? 0) === p.score) &&
       (partial || players.reduce((n, p) => n + p.score, 0) === sum.runs - sum.extras) &&
-      (!extra || Object.keys(breakdown).every(k => breakdown[k] === extra[k])) &&
+      // Sportmonks can leave the no-ball count at zero despite reporting the
+      // penalties. Accept that only for a complete card with one run per no-ball.
+      (!extra || Object.keys(breakdown).every(k => breakdown[k] === extra[k] ||
+        (k === "noball_balls" && !partial && extra.noball_balls === 0 &&
+          breakdown.noball_balls === extra.noball_runs))) &&
       (!card || (sum.runs === card.total && sum.wickets === card.wickets &&
         sum.legalBalls === legalCount(card.overs))) &&
       sum.runs === official.score && sum.wickets === official.wickets &&

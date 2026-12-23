@@ -20,7 +20,7 @@ export async function syncLiveFixture(id, request, signal) {
   const fixture = await request(() => fetchMatchDeliveries(id, signal));
   if (!fixture || String(fixture.id) !== id) throw new DeliveryError("Missing fixture");
   const status = getMatchStatus(fixture);
-  if (status === "upcoming") return "pending";
+  if (!status || status === "upcoming") return "pending";
 
   // Never infer a batting side from an unknown team or from array order.
   if (!fixture.localteam_id || !fixture.visitorteam_id || !Array.isArray(fixture.runs) || fixture.runs.some(r =>
@@ -39,7 +39,11 @@ export async function syncLiveFixture(id, request, signal) {
   }
 
   const score = scoreOf(data);
-  const changed = !prior || !isDeepStrictEqual(scoreOf(prior), score);
+  // An innings break or a team metadata correction can leave the score unchanged.
+  const changed = !prior || !isDeepStrictEqual(scoreOf(prior), score) ||
+    ["providerStatus", "providerLive", "teamA", "teamB", "matchType"].some(
+      key => !isDeepStrictEqual(prior[key], data[key])
+    );
   signal.throwIfAborted();
   const saveScore = async session => {
     signal.throwIfAborted();
@@ -69,8 +73,11 @@ export async function syncLiveFixture(id, request, signal) {
 
 // One process owns polling. Count every attempt, including retries, in a rolling hour.
 export function createLiveWorker({
-  interval = 60000, budget = 150, discover = discoverLive, sync = syncLiveFixture,
-  active = () => Match.find({ ...filter, status: "live" }).distinct("providerMatchId"),
+  interval = 60000, budget = 120, discover = discoverLive, sync = syncLiveFixture,
+  // Recover recent streams on restart, without polling historical stale imports.
+  active = () => Match.find({ ...filter, status: "live",
+    matchDate: { $gte: new Date(now() - 7 * 86400000), $lte: new Date(now()) }
+  }).distinct("providerMatchId"),
   sleep = pause, now = Date.now
 } = {}) {
   if (!Number.isSafeInteger(interval) || interval < 10000 || interval > 3600000 ||
@@ -83,6 +90,17 @@ export function createLiveWorker({
   const pending = new Set();
   const done = new Set();
   let running, timer, started = false, until = 0, delay = interval, failures = 0;
+  let lastSuccess = null, lastCheck = null, failed = false, notify;
+  let verified = new Set();
+
+  function status() {
+    const reference = verified.size ? lastCheck : lastSuccess;
+    const stale = reference !== null && now() - reference > delay * 2 + 10000;
+    const state = !started || signal.aborted ? "disabled" : stale ? "stale" : failed && verified.size ? "partial" :
+      failed ? "unavailable" : lastSuccess === null ? "starting" : "ready";
+    return { state, lastSuccess: lastSuccess === null ? null : new Date(lastSuccess).toISOString(),
+      activeIds: ["ready", "partial"].includes(state) ? [...verified] : [] };
+  }
 
   async function request(call) {
     for (let retry = 0; ; retry++) {
@@ -110,8 +128,14 @@ export function createLiveWorker({
   async function cycle() {
     const result = { totalLiveMatches: 0, updated: 0, skipped: 0 };
     if (attempts.length >= budget) until = Math.max(until, attempts[0] + 3600000);
-    if (now() < until || signal.aborted) return result;
+    if (now() < until || signal.aborted) {
+      failed = true;
+      verified.clear();
+      return result;
+    }
     const list = await request(() => discover(signal));
+    if (!Array.isArray(list) || list.some(f => !validId(String(f?.id)))) throw new Error("Invalid discovery");
+    const live = new Set();
     result.totalLiveMatches = list.length;
     // Continue following matches that disappear from livescores until a final commit.
     const ids = new Set([...await active(), ...list.map(f => String(f.id))]);
@@ -119,7 +143,10 @@ export function createLiveWorker({
     for (const id of ids) if (validId(id) && !done.has(id)) pending.add(id);
     delay = Math.max(interval, Math.ceil((1 + pending.size) * 3600000 / budget));
     for (const id of [...pending]) {
-      if (signal.aborted || now() < until || attempts.length >= budget) break;
+      if (signal.aborted || now() < until || attempts.length >= budget) {
+        result.skipped++;
+        break;
+      }
       // Rotate so quota exhaustion cannot starve fixtures later in the queue.
       pending.delete(id);
       pending.add(id);
@@ -129,18 +156,33 @@ export function createLiveWorker({
           pending.delete(id);
           done.add(id);
         }
-        if (state === "pending") result.skipped++;
+        if (state === "live") live.add(id);
+        if (state === "pending") {
+          pending.delete(id);
+          result.skipped++;
+        }
         else result.updated++;
       } catch (error) {
         result.skipped++;
         if (!signal.aborted) console.warn("Live fixture deferred", id, error.name);
       }
     }
+    failed = result.skipped > 0;
+    verified = live;
+    lastCheck = now();
+    if (!failed) lastSuccess = lastCheck;
     return result;
   }
 
   function runOnce() {
-    if (!running) running = cycle().finally(() => { running = undefined; });
+    if (!running) running = cycle().catch(error => {
+      failed = true;
+      verified.clear();
+      throw error;
+    }).finally(() => {
+      running = undefined;
+      if (!signal.aborted) notify?.();
+    });
     return running;
   }
 
@@ -158,9 +200,11 @@ export function createLiveWorker({
   }
 
   return {
+    status,
     runOnce,
-    start() {
+    start(onCycle) {
       if (!started && !signal.aborted) {
+        notify = onCycle;
         started = true;
         void tick();
       }
@@ -177,6 +221,6 @@ let worker;
 export function getLiveWorker() {
   return worker ??= createLiveWorker({
     interval: Number(process.env.LIVE_POLL_INTERVAL_MS || 60000),
-    budget: Number(process.env.LIVE_POLL_HOURLY_BUDGET || 150)
+    budget: Number(process.env.LIVE_POLL_HOURLY_BUDGET || 120)
   });
 }

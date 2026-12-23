@@ -1,0 +1,84 @@
+.signup { background: #f5f7fa; min-height: 100svh; --accent: #10b981 }
+.signup .auth-actions a[aria-current] {
+  color: #03251e; background: var(--accent); box-shadow: 0 4px 9px #064e3b30;
+}
+.signup .auth-actions a[aria-current]:hover { background: #21ce98 }
+.signup .auth-stadium {
+  justify-content: space-between; gap: 40px; padding: clamp(34px, 3.4vw, 54px);
+  background:
+    linear-gradient(0deg, #034a3cf7, #06563c80 32%, #07433570 55%, #04543eeb),
+    linear-gradient(100deg, #03372eb5, #0b866345),
+    url('/images/stadium.webp') 73% center / cover;
+}
+.signup .auth-stadium::before { width: 53%; right: -15%; top: 7% }
+.signup .auth-stadium::after { width: 36%; right: -6%; top: 13%; left: auto }
+.signup .auth-stadium .logo::after { display: none }
+.signup .auth-kicker { margin: 0; font-size: clamp(9px,.78vw,11px); letter-spacing: .17em }
+.signup .auth-stadium h2 { font-size: clamp(34px,3.1vw,49px); margin: 13px 0 15px }
+.signup .auth-stadium h2 em { color: #18d59c }
+.signup .auth-stadium h2 + p { max-width: 27em; font-size: clamp(13px,1.06vw,16px) }
+.signup .auth-stadium ul { max-width: none; gap: 10px; margin-top: 22px }
+.signup .auth-stadium li {
+  padding: 12px 14px; border-radius: 17px; min-height: clamp(62px,5vw,76px);
+  background: #ffffff16; gap: 12px; font-size: clamp(12px,1vw,15px);
+}
+.signup .auth-stadium li span { width: 2.65em; height: 2.65em; flex: none; border-radius: 42% }
+.signup .auth-stadium li strong { font-weight: 650 }
+.signup .auth-stadium li p { font-size: .91em; font-weight: 400; color: #d0e3df; margin-top: 2px }
+.signup-fans { display: flex; align-items: center; gap: 9px; font-size: 12px }
+.signup .signup-fans { color: #d0e3df }
+.signup-fans::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent) }
+.signup-box { width: min(100%, 430px); min-width: 0 }
+.signup form {
+  background: white; border: 1px solid #e1e9f1; border-radius: 22px;
+  box-shadow: 0 19px 33px -18px #064e3b38, 0 5px 8px -4px #064e3b12;
+  width: 100%; max-width: none; padding: clamp(24px,2vw,32px);
+}
+.signup .auth-icon { width: 42px; height: 42px; border-radius: 15px }
+.signup h1 { font-size: clamp(24px,2vw,30px); margin: 14px 0 6px }
+.signup label { margin: 16px 0 5px }
+.signup label:first-of-type { margin-top: 22px }
+.signup label span { color: #00785a }
+.signup .auth-field { border-radius: 14px; border-color: #ccd7e4; box-shadow: 0 2px 3px #1025400c }
+.signup .auth-field:focus-within { border-color: #059669; box-shadow: 0 0 0 3px #10b98125 }
+.signup .auth-field:has([aria-invalid=true]) { border-color: #dc2626 }
+.signup input:not([autocomplete=new-password]) { margin-right: 12px }
+.signup .auth-hint { font-size: 12px; margin-top: 6px }
+.signup button[type=submit] { margin-top: 21px; border-radius: 14px }
+.signup-login { text-align: center; margin-top: 21px; font-size: 14px }
+.signup-login a { font-weight: 650; color: var(--green) }
+.signup-login a:hover { text-decoration: underline }
+.signup .auth-back { margin-top: 2px }
+@media (min-width: 901px) {
+  .signup .auth-width, .signup main { width: min(88%,1320px); margin: auto }
+  .signup header .auth-width { min-height: 60px }
+  .signup header nav { gap: clamp(14px,1.7vw,26px) }
+  .signup main { min-height: calc(100svh - 61px) }
+  .signup .auth-panel { padding: 38px clamp(22px,3vw,48px) }
+  .signup-box { width: min(100%,clamp(370px,29vw,430px)) }
+  .signup .auth-field { height: 46px }
+}
+@media (min-width: 901px) and (max-width: 1300px) {
+  .signup header .auth-width { min-height: 54px }
+  .signup main { min-height: calc(100svh - 55px) }
+  .signup-box { width: min(100%, 350px); font-size: 12.5px }
+  .signup label { font-size: 12px; margin-top: 14px }
+  .signup label:first-of-type { margin-top: 19px }
+  .signup .auth-field { height: 39px; padding-left: 12px }
+  .signup .auth-field svg { width: 16px }
+  .signup h1 { font-size: 23px; margin-top: 12px }
+  .signup button[type=submit] { margin-top: 17px }
+  .signup .auth-icon { width: 36px; height: 36px }
+  .signup .auth-hint { font-size: 10.5px }
+  .signup-login { font-size: 13px }
+}
+@media (max-width: 900px) {
+  .signup .auth-panel { padding-block: 28px; gap: 22px }
+  .signup form { padding: 22px }
+}
+@media (max-width: 374px) {
+  .signup form { padding: 18px }
+  .signup h1 { font-size: 21px }
+  .signup .auth-field { gap: 6px; padding-left: 10px }
+  .signup .auth-field input::placeholder { font-size: 13px }
+}
