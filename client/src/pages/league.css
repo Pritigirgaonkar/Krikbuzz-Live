@@ -1,0 +1,37 @@
+.league-page { padding-block: clamp(34px,5vw,72px); min-height: 70vh }
+.league-page h1 { font-size: clamp(42px,5vw,74px); margin: 12px 0 32px }
+.league-page .filters { margin-block: 24px 16px }
+.league-page .picks-history td[data-label=Match] { white-space: normal; overflow-wrap: anywhere; grid-column: 1/-1; min-width: 150px }
+.league-page .picks-history a { color: var(--color-mint); font-weight: 650 }
+.league-page .picks-history a:hover { text-decoration: underline }
+.ranking-board { max-width: 960px; margin: 0 auto; text-align: left }
+.md-shell .ranking-board { margin-top: 22px }
+.ranking-board .podium {
+  background: radial-gradient(ellipse at bottom,#12503d,#071e17 75%);
+  border: 1px solid #255341; border-radius: 20px; margin-bottom: 22px;
+  padding: 30px 4% 0; gap: clamp(6px,2vw,26px);
+}
+.ranking-board .place { max-width: 190px }
+.ranking-board table { width: 100%; border-collapse: separate; border-spacing: 0 6px; font-size: 15px }
+.ranking-board th,.ranking-board td { padding: 13px clamp(8px,2vw,22px); font-weight: 650 }
+.ranking-board tbody tr { background: var(--color-surface) }
+.ranking-board tbody tr.rank-self { background: #10533c; color: #fff }
+.ranking-board tr > :first-child { width: 15%; color: #bdd6ca; border-radius: 12px 0 0 12px }
+.ranking-board tr > :last-child { width: 20%; text-align: right; border-radius: 0 12px 12px 0 }
+.ranking-board thead th { color: var(--color-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em }
+.ranking-board td:last-child,.personal-rank strong { color: var(--color-gold); font-size: 18px }
+.ranking-board th div,.personal-rank { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere }
+.personal-rank { padding: 14px 20px; border: 1px solid #277c5a; background: #0a382b; color: var(--color-mint); border-radius: 14px; font-weight: 700 }
+.personal-rank strong { margin-left: auto }
+@media (min-width: 901px) and (max-width: 1300px) {
+  #menu.tabs a { padding-inline: clamp(6px,calc(3vw - 21px),16px); font-size: 12px; white-space: nowrap }
+}
+@media (max-width: 600px) {
+  .ranking-board table { font-size: 13px }
+  .ranking-board thead th { letter-spacing: 0; font-size: 11px }
+  .ranking-board .avatar { width: 28px; height: 28px }
+  .ranking-board .rank1 .avatar { width: 46px; height: 46px }
+  .ranking-board td:last-child,.personal-rank strong { font-size: 15px }
+  .ranking-board th div { gap: 6px }
+  .personal-rank { padding: 12px; gap: 6px; font-size: 13px }
+}

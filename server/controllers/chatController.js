@@ -55,7 +55,7 @@ export const sendChatMessage = async (req, res) => {
       });
     }
 
-    if (text.trim().length > 500) {
+    if (text.length > 500) {
       return res.status(400).json({
         message: "Message cannot exceed 500 characters."
       });

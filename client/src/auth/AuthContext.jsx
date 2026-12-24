@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useState } from 'react'
+import { hub } from '../services/live'
 import { api } from '../services/api'
 
 const Auth = createContext(null)
@@ -38,7 +39,9 @@ export function AuthProvider({ children }) {
     persist(null)
     setSession(null)
   }
-  useEffect(() => {
+  // Install the interceptor before protected pages fetch on a direct reload.
+  useLayoutEffect(() => {
+    hub.authenticate(session?.token)
     if (!session) return
     const timer = setTimeout(signOut, session.expires - Date.now())
     // Send credentials only on explicit protected requests to this API.

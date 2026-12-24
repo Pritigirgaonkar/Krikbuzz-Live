@@ -26,6 +26,7 @@ test('login in Edge with isolated API responses', { timeout: 90000 }, async t =>
   const p = await browser.newPage()
   p.setDefaultTimeout(12000)
   let mode = 401, count = 0
+  let simulatorStatus = 403, starts = 0, checks = 0, dashboard = false
   const started = Promise.withResolvers(), release = Promise.withResolvers()
   const errors = []
   p.on('pageerror', e => errors.push(e.name))
@@ -35,7 +36,26 @@ test('login in Edge with isolated API responses', { timeout: 90000 }, async t =>
     const url = new URL(req.url())
     if (url.origin === origin && req.method() === 'GET') return route.continue()
     if (url.origin !== api) return route.abort()
-    if (url.pathname === '/api/matches') return route.fulfill({ json: { matches: [] } })
+    if (url.pathname === '/api/health') {
+      checks++
+      return route.fulfill({ json: { status: 'ok' } })
+    }
+    if (url.pathname === '/api/predictions/me/stats') {
+      assert.ok(req.headers().authorization?.startsWith('Bearer mock.'))
+      return route.fulfill({ json: { stats: { totalPredictions: 4, correctPredictions: 2, settledPredictions: 4, accuracy: 50, points: 23 } } })
+    }
+    if (url.pathname === '/api/matches/demo/simulate') {
+      assert.equal(req.method(), 'POST')
+      assert.ok(req.headers().authorization?.startsWith('Bearer mock.'))
+      starts++
+      return route.fulfill({ status: simulatorStatus, json: simulatorStatus === 200
+        ? { matchId: 'demo', status: 'live' } : { message: 'Admin access required.' } })
+    }
+    if (url.pathname === '/api/matches') return route.fulfill({ json: {
+      liveFeed: { state: 'disabled', lastSuccess: null, activeIds: [] },
+      matches: dashboard ? [{ id: 'demo', isDemo: true, provider: 'simulation', status: 'live',
+        teamA: { name: 'India' }, teamB: { name: 'Australia' } }] : []
+    } })
     if (url.pathname === '/api/leaderboard') return route.fulfill({ json: { leaderboard: [] } })
     if (url.pathname !== '/api/auth/login') return route.abort()
     count++
@@ -173,6 +193,58 @@ test('login in Edge with isolated API responses', { timeout: 90000 }, async t =>
     })
     await p.reload()
     await p.locator('header .login').waitFor()
+  })
+  await t.test('protected profile, verified stats, denied fan and logout', async () => {
+    mode = 'fan'
+    await p.goto(origin + '/profile')
+    await p.waitForURL(login)
+    await email.fill('test@example.com')
+    await password.fill('isolated example')
+    await button.click()
+    await p.waitForURL(origin + '/profile')
+    await p.locator('.account-stats dd').first().waitFor()
+    assert.deepEqual(await p.locator('.account-stats dd').allTextContents(), ['4', '2', '50%', '23'])
+    assert.equal(await p.locator('.account-identity .avatar').textContent(), 'TU')
+    assert.equal(await p.locator('.account-identity p').textContent(), 'test@example.com')
+    await p.goto(origin + '/admin')
+    await p.getByText('Access denied').waitFor()
+    assert.equal(checks, 0)
+    assert.equal(starts, 0)
+    await p.getByText('Back to profile').click()
+    await p.getByRole('button', { name: 'Logout' }).click()
+    await p.waitForURL(login)
+  })
+  await t.test('admin simulation requires confirmation and respects server denial', async () => {
+    dashboard = true
+    mode = 'admin'
+    await p.goto(origin + '/admin')
+    await p.waitForURL(login)
+    await email.fill('test@example.com')
+    await password.fill('isolated example')
+    await button.click()
+    await p.waitForURL(origin + '/admin')
+    await p.getByText('ok', { exact: true }).waitFor()
+    const start = p.getByRole('button', { name: 'Start simulation', exact: true })
+    await start.waitFor()
+    assert.deepEqual(await p.locator('.account-stats dd').allTextContents(), ['1', '—', '0', '0'])
+    assert.equal(await p.locator('.account-grid .badge').textContent(), 'disabled')
+    for (const width of [390, 1440]) {
+      await p.setViewportSize({ width, height: 900 })
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width)
+    }
+    await start.click()
+    await p.getByText('Cancel', { exact: true }).click()
+    assert.equal(starts, 0)
+    await start.click()
+    await p.getByText('Confirm start').click()
+    await p.getByRole('alert').filter({ hasText: 'denied' }).waitFor()
+    simulatorStatus = 200
+    await start.click()
+    await p.getByText('Confirm start').click()
+    await p.getByText('The server confirmed', { exact: false }).waitFor()
+    assert.equal(starts, 2)
+    assert.equal(checks, 1)
+    assert.ok(await start.isDisabled())
   })
   assert.deepEqual(errors, [])
 })

@@ -1,0 +1,24 @@
+.account-page { max-width: 1060px; overflow-wrap: anywhere }
+.account-page > .md-box { margin-bottom: 18px }
+.account-page .md-box,.account-page dialog { padding: clamp(16px,2vw,28px) }
+.account-identity,.account-actions,.account-health,.account-page h2 { display: flex; align-items: center; gap: 14px; flex-wrap: wrap }
+.account-identity .avatar { width: 62px; height: 62px; font-size: 21px }
+.account-identity h2 { font-size: 24px }
+.account-identity .badge,.account-health .btn { margin-left: auto }
+.account-page .md-box p { margin-top: 10px }
+.account-page .md-box svg,.account-health span { color: var(--color-mint) }
+.account-page h2 svg { color: var(--color-mint) }
+.account-page .btn svg { color: inherit }
+.account-page :disabled { opacity: .55; cursor: default; transform: none }
+.account-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px }
+.account-stats h2,.account-grid h2 { margin-bottom: 16px }
+.account-demo h3 { color: var(--color-gold); font-weight: 700 }
+.account-demo .account-actions { margin-top: 20px }
+.account-demo [role=alert] { color: #ffaaaa }
+.account-page dialog { margin: auto; background: #07261d; color: white; border: 1px solid #37765d; border-radius: 18px; max-width: min(450px,92vw) }
+.account-page dialog::backdrop { background: #010c09cb }
+@media(max-width: 760px) {
+  .account-grid { grid-template-columns: minmax(0,1fr) }
+  .account-identity .badge,.account-health .btn { margin-left: 0 }
+  .account-actions .btn { flex: auto }
+}

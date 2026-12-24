@@ -40,12 +40,21 @@ function RecentBalls({ match }) {
   </div>
 }
 
+export function MatchStatus({ match }) {
+  const time = fixtureDate(match.snapshotAt)
+  if (!time) return <Badge status={match.status} />
+  return <div className="ml-auto grid min-w-32 justify-items-end gap-1 text-right">
+    <Badge status="snapshot" />
+    <time className="text-xs text-muted" dateTime={match.snapshotAt}>Last updated {time.date} · {time.time}</time>
+  </div>
+}
+
 function Info({ match }) {
   return <div className="meta flex items-center gap-2">
     {match.isDemo && <span className="demo-tag">Demo</span>}
     {match.matchType && <b>{formatType(match.matchType)}</b>}
     <span className="truncate" title={competition(match)}>{competition(match)}</span>
-    <Badge status={match.status} />
+    <MatchStatus match={match} />
   </div>
 }
 

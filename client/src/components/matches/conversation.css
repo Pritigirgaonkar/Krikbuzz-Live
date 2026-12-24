@@ -1,0 +1,26 @@
+.match-details .conversation { max-width: 860px; margin: auto; padding: clamp(16px,3vw,30px); text-align: left }
+.conversation .md-heading h2 { font-size: 22px }
+.conversation form { padding: 14px; border-radius: 14px; background: #0b3429; border: 1px solid #275647 }
+.conversation textarea { display: block; background: #031c16; border: 1px solid #326c56; border-radius: 10px; width: 100%; padding: 12px; resize: vertical; font-size: 16px }
+.conversation .compose-row,.conversation .suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px }
+.conversation .compose-row { justify-content: space-between; margin-top: 12px }
+.conversation .suggestions { margin-bottom: 14px }
+.conversation .suggestions button { border: 1px solid #397c62; border-radius: 20px; padding: 7px 12px; font-size: 13px; color: #b9ffdf; text-align: left }
+.conversation .suggestions button:hover { border-color: var(--color-mint) }
+.conversation .btn { min-height: 42px; border-radius: 12px }
+.conversation button:disabled { opacity: .55; cursor: default; transform: none }
+.conversation small,.conversation time { color: #b1cec3; font-size: 12px }
+.conversation h3 { margin-block: 20px 12px; font-weight: 700; font-size: 16px }
+.conversation p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.conversation p[role=alert] { color: #ffbaba }
+.conversation article,.conversation .md-message { background: #092b22; border-radius: 12px; margin: 10px 0; padding: 13px 16px; border: 1px solid #244737 }
+.conversation article strong { color: var(--color-mint) }
+.conversation article p,.conversation .md-message { color: #ecfaf5 }
+.conversation time { display: inline-block; margin-left: 4px }
+.conversation .md-message { display: grid; grid-template-columns: 1fr auto; gap: 6px; white-space: pre-wrap }
+.conversation .md-message span { grid-column: 1/-1 }
+@media(max-width:540px) {
+  .conversation .md-message { grid-template-columns: minmax(0,1fr) }
+  .conversation time { margin-left: 0 }
+  .conversation .compose-row .btn { width: 100% }
+}

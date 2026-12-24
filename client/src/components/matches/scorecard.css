@@ -1,0 +1,49 @@
+.match-details .sc { padding: 0; text-align: left; font-size: 14px }
+.sc .sc-heading,.sc h3,.sc-select button,.sc-falls div { display: flex; align-items: center; gap: 10px }
+.sc-heading { flex-wrap: wrap; margin-bottom: 10px }
+.sc-heading h2 { margin: 0; font-size: 29px }
+.sc-heading .text-link { margin-left: auto }
+.sc .sc-note { margin: 12px 0; font-size: 13px }
+.sc-select,.sc-columns,.sc-columns > div { display: grid; gap: 14px; align-items: start }
+.sc-select { grid-template-columns: repeat(auto-fit,minmax(min(100%,285px),1fr)); margin-bottom: 16px }
+.sc-select button {
+  border-radius: 14px; background: #09221c; border: 1px solid #245245;
+  padding: 12px 16px; text-align: left; font-weight: 650; height: 100%;
+}
+.sc-select button[aria-pressed=true] { background: linear-gradient(110deg,#084333,#06291f); border-color: var(--color-mint) }
+.sc-select button:hover { border-color: #37d99d }
+.sc-select b,.sc-totals b { margin-left: auto; font-size: 20px; white-space: nowrap; text-align: right }
+.sc-select button[aria-pressed=true] b,.sc h3 svg,.sc-falls b,.sc-totals b { color: var(--color-mint) }
+.sc small { font-size: 12px; font-weight: 500; color: #aacbc0; display: block }
+.sc-columns { grid-template-columns: 1.08fr 1fr }
+.sc-columns > div,.sc-scroll { min-width: 0 }
+.sc h3 { font-size: 16px; font-weight: 700 }
+.sc .sc-table { padding: 0; overflow: hidden }
+.sc-table h3 { padding: 15px 18px }
+.sc-scroll { overflow-x: auto; scrollbar-color: #326a57 transparent }
+.sc-scroll:focus-visible { outline-offset: -3px }
+.sc table { width: 100%; border-collapse: collapse; font-size: 13px }
+.sc th,.sc td { padding: 11px 10px; text-align: right; border-top: 1px solid #1b4136 }
+.sc th:first-child { text-align: left; padding-left: 18px; min-width: 150px }
+.sc thead th { background: #103a2e; color: #bde5d7; font-weight: 600 }
+.sc th:last-child,.sc td:last-child { padding-right: 18px }
+.sc tbody th { font-weight: 650 }
+.sc tbody tr:hover { background: #0c3329 }
+.sc td:nth-child(2),.sc td:nth-child(5):nth-last-child(2) { font-weight: 650 }
+.sc .sc-totals p { margin: 4px 0 12px }
+.sc-totals h3:last-child,.sc-falls div { padding-top: 10px; border-top: 1px solid #205141 }
+.sc-totals small { display: inline }
+.sc-falls div { margin-top: 10px; font-size: 13px }
+.sc-falls b { min-width: 50px }
+.sc-falls small { margin-left: auto; white-space: nowrap }
+@media(max-width: 1050px) {
+  .sc-columns { grid-template-columns: minmax(0,1fr) }
+}
+@media(max-width: 540px) {
+  .sc-select { gap: 8px }
+  .sc-select button { padding: 10px }
+  .sc th,.sc td { padding: 9px 4px }
+  .sc table,.sc th small { font-size: 11px }
+  .sc th:first-child { min-width: 110px; padding-left: 9px }
+  .sc th:last-child,.sc td:last-child { padding-right: 9px }
+}

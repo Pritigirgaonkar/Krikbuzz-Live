@@ -1,0 +1,63 @@
+.match-details .picks { display: grid; gap: 18px; padding: 0; text-align: left; max-width: 1150px; margin-inline: auto }
+.picks > *, .picks-grid > * { min-width: 0 }
+.picks-title,.picks h3,.picks-rules dl div,.pick-success { display: flex; gap: 10px; align-items: center }
+.picks-title,.picks h3 { flex-wrap: wrap }
+.picks-title h2 { font-size: 30px; margin: 0 }
+.picks-title button,.picks h3 .pick-status { margin-left: auto }
+.picks-grid,.picks-options,.picks-stats,.picks-context { display: grid; gap: 14px }
+.picks-grid { grid-template-columns: 2fr 1fr }
+.picks h3 { font-size: 18px; font-weight: 750; letter-spacing: -.02em; margin-bottom: 16px }
+.picks-card svg,.picks .pick-success { color: var(--color-mint) }
+.picks-rules svg,.picks-rules dd,.picks-stats div:last-child dd { color: var(--color-gold) }
+.picks .md-box { padding: clamp(16px,2vw,28px) }
+.picks p { margin: 12px 0 0; font-size: 13px }
+.picks p[role=alert] { color: #ffaaa9 }
+.picks .btn { width: 100%; margin-top: 17px; border-radius: 12px }
+.picks button:disabled { cursor: default; opacity: .65; transform: none }
+.picks .btn:disabled { background: #31594d; color: #c6dbd4 }
+.picks-options { grid-template-columns: repeat(3,1fr); margin-top: 20px; gap: 10px }
+.picks-options button,.picks-stats div { background: #0b3429; padding: 18px 10px; border: 1px solid #2c5d4c; border-radius: 14px; text-align: center }
+.picks-options button:enabled:hover { border-color: var(--color-mint) }
+.picks-options button[aria-pressed=true] { background: var(--color-mint); color: #04221a; opacity: 1; border-color: var(--color-mint) }
+.picks-options strong,.picks-options small { display: block }
+.picks-options strong { font-size: 18px }
+.picks-options small { margin-top: 5px }
+.picks-options button[aria-pressed=true] small { color: #063d2c }
+.picks-context,.picks-stats { grid-template-columns: repeat(4,minmax(0,1fr)) }
+.picks-context { border-block: 1px solid var(--color-line); padding: 12px 0 }
+.picks-context dt,.picks-stats dt { color: #b1cdc3; font-size: 12px }
+.picks dd { font-weight: 750 }
+.picks-context dd { font-size: 17px }
+.picks-stats dd { font-size: 24px }
+.picks-rules dl div { justify-content: space-between; border-bottom: 1px solid var(--color-line); padding: 13px 0 }
+.picks-rules dd { white-space: nowrap }
+.pick-status { font-size: 12px; font-weight: 700; padding: 5px 10px; color: #cddee0; background: #253d3b; border-radius: 24px }
+.pick-status:is([data-state=Open],[data-state=Correct]) { background: #08503a; color: #76ffc8 }
+.pick-status:is([data-state=Settled],[data-state=Adjacent]) { background: #473615; color: #ffda80 }
+.pick-status[data-state=Pending] { background: #143851; color: #9ddcff }
+.pick-status[data-state=Incorrect] { background: #462325; color: #ffaaa9 }
+.picks-scroll { overflow: auto; max-height: 430px }
+.picks table { width: 100%; border-collapse: collapse; white-space: nowrap; text-align: left }
+.picks th,.picks td { padding: 13px 9px; border-bottom: 1px solid var(--color-line) }
+.picks th { color: #afc9bf; font-size: 12px; position: sticky; top: 0; background: #09281e }
+.picks td:last-child { font-weight: bold; color: var(--color-gold) }
+@media(max-width: 900px) {
+  .picks-grid { grid-template-columns: minmax(0,1fr) }
+}
+@media(max-width: 620px) {
+  .picks-stats,.picks-context { grid-template-columns: 1fr 1fr; gap: 10px }
+  .picks-options { grid-template-columns: 1fr }
+  .picks-options button { display: flex; padding: 13px; align-items: center; justify-content: space-between }
+  .picks-options small { margin-top: 0 }
+  .picks-options strong { font-size: 16px }
+  .picks-stats div { padding-block: 10px }
+  .picks-title h2 { font-size: 26px }
+  .picks h3 { font-size: 16px }
+  .picks table,.picks tbody { display: block }
+  .picks thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .picks tbody tr { display: grid; grid-template-columns: 1fr 1fr 1.15fr; padding: 12px 0; border-top: 1px solid var(--color-line); gap: 12px 4px }
+  .picks td { border: 0; padding: 0; font-size: 13px; align-self: center }
+  .picks td::before { display: block; content: attr(data-label); font-size: 11px; color: #afc9bf; margin-bottom: 4px; font-weight: 500 }
+  .picks td .pick-status { display: inline-block; padding: 2px 6px; font-size: 11px }
+  .picks-scroll { max-height: none }
+}

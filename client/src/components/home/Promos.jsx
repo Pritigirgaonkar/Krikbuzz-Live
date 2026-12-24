@@ -38,7 +38,6 @@ export function FeaturedDemoSection({ match, state }) {
 }
 
 export function LeaderboardPreview({ feed }) {
-  const podium = [...feed.data].sort((a, b) => [2, 1, 3].indexOf(a.rank) - [2, 1, 3].indexOf(b.rank))
   return <section id="leaderboard" className="promo league">
     <div className="promo-copy">
       <p className="eyebrow"><Trophy size={15} /> Prediction League</p>
@@ -46,7 +45,13 @@ export function LeaderboardPreview({ feed }) {
       <p>Predict the next over, earn points and compete with cricket fans across the platform.</p>
       <Button to="/leaderboard" tone="gold">View Leaderboard <ArrowRight size={16} /></Button>
     </div>
-    <div className="podium">
+    <Podium feed={feed} />
+  </section>
+}
+
+export function Podium({ feed }) {
+  const podium = feed.data.slice(0, 3).sort((a, b) => [2, 1, 3].indexOf(a.rank) - [2, 1, 3].indexOf(b.rank))
+  return <div className="podium">
       <FeedState compact feed={feed} empty="No ranked predictors yet.">
         {podium.map(({ rank, user, totalPoints }) => <div className={'place rank' + rank} key={user.id}>
           {rank === 1 && <Crown size={26} />}
@@ -57,5 +62,4 @@ export function LeaderboardPreview({ feed }) {
         </div>)}
       </FeedState>
     </div>
-  </section>
 }

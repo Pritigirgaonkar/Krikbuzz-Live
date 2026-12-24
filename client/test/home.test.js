@@ -7,6 +7,7 @@ import { createServer as vite } from 'vite'
 import { chromium } from 'playwright-core'
 import { app } from '../../server/server.js'
 import { attachNative } from '../../server/sockets/native.js'
+import { createRequire } from 'node:module'
 import { getLiveWorker } from '../../server/services/liveSyncService.js'
 import Match from '../../server/models/Match.js'
 import Ball from '../../server/models/Ball.js'
@@ -43,10 +44,18 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   t.mock.method(Match, 'find', f => ({ sort: async () => rows.filter(m => !f.status || m.status === f.status) }))
   t.mock.method(Match, 'findOne', () => ({ sort: () => ({ select: () => ({ lean: async () => demo }) }) }))
   t.mock.method(Ball, 'find', () => ({ sort: () => ({ lean: async () =>
-    [0, 1, 4, 6, 1, 0].map((runs, i) => ({ seq: i + 1, runs, isWicket: i === 5, extras: Number(i === 4) })) }) }))
+    [0, 1, 4, 6, 1, 0].map((runs, i) => ({ seq: i + 1, runs, isWicket: i === 5, extras: Number(i === 4),
+      innings: 1, over: 0, ballInOver: i + 1, batter: 'Test batter', bowler: 'Test bowler' })) }) }))
   t.mock.method(User, 'find', () => ({ select: () => ({ lean: async () => users }) }))
   t.mock.method(Prediction, 'aggregate', async () => users.map((u, i) => ({ _id: u._id, points: 36 - i })))
   const server = createServer(app)
+  const { Server } = createRequire(new URL('../../server/package.json', import.meta.url))('socket.io')
+  const rooms = new Server(server, { destroyUpgrade: false })
+  rooms.on('connection', socket => {
+    socket.on('joinMatch', id => socket.join(id))
+    socket.on('leaveMatch', id => socket.leave(id))
+  })
+  t.after(() => rooms.close())
   const native = attachNative(server)
   t.after(() => native.close())
   server.listen(0, '127.0.0.1')
@@ -71,6 +80,9 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
     : { channel: process.platform === 'win32' ? 'msedge' : 'chrome' })
   t.after(() => browser.close())
   const page = await browser.newPage({ reducedMotion: 'reduce' })
+  let deliverySocket
+  await page.routeWebSocket(/\/ws\?matchId=/, ws => { deliverySocket = ws })
+  await page.route('**/api/matches/*/chat', route => route.fulfill({ json: { messages: [] } }))
   page.setDefaultTimeout(15000)
   page.setDefaultNavigationTimeout(35000)
   const errors = []
@@ -95,11 +107,93 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   rows[0].status = 'live'
   rows[0].providerStatus = 'Innings Break'
   rows[0].innings[0].score.runs = 154
-  for (const [state, message] of [['disabled', 'switched off'], ['stale', 'out of date'], ['unavailable', 'temporarily unavailable']]) {
+  rows[0].updatedAt = new Date()
+  rows[6].providerLive = true
+  rows[7].matchType = 'ODI'
+  rows[8].matchType = 'Test'
+  Object.assign(liveFeed, { state: 'disabled', activeIds: [] })
+  native.notifyHome()
+  for (const path of ['/', '/matches']) {
+    await page.goto(url + path)
+    await see('#live :text("Automatic live updates paused")')
+    await see('#live .badge.snapshot')
+    assert.equal(await page.locator('#live time').getAttribute('datetime'), rows[0].updatedAt.toISOString())
+    for (const [status, count] of [['live', 1], ['upcoming', 3], ['completed', 3]]) {
+      const tab = page.locator('#live .filters button').filter({ hasText: new RegExp(status, 'i') })
+      if (status === 'live') assert.equal(await tab.getAttribute('aria-pressed'), 'true')
+      await tab.click()
+      assert.equal(await tab.locator('span').textContent(), String(count))
+      assert.equal(await page.locator('#live h2').textContent(), status.toUpperCase() + ' MATCHES')
+      assert.equal(await page.locator('#live article').count(), count)
+      assert.deepEqual(await page.locator('#live article .badge').allTextContents(),
+        Array(count).fill(status === 'live' ? 'snapshot' : status))
+    }
+    if (path === '/matches') {
+      await see('#menu a[href="/matches"][aria-current="page"]')
+      for (const width of [390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        const layout = await page.evaluate(() => [
+          document.documentElement.scrollWidth,
+          getComputedStyle(document.querySelector('#live .cards')).gridTemplateColumns.split(' ').length,
+          [...document.querySelectorAll('.match-tile, .match-tools')].every(el => el.scrollWidth <= el.clientWidth + 1)
+        ])
+        console.log('Matches layout', width, layout)
+        assert.deepEqual(layout, [width, width < 768 ? 1 : width < 1024 ? 2 : 3, true])
+      }
+      const search = page.getByRole('searchbox')
+      for (const [term, count] of [['england', 1], ['Test Ground', 3], ['Test Series', 3], ['absent', 0]]) {
+        await search.fill(term)
+        assert.equal(await page.locator('.match-tile').count(), count)
+      }
+      await see('#live :text("No matches found")')
+      await search.fill('')
+      for (const name of ['Test', 'ODI', 'T20', 'All']) {
+        await page.locator('.formats').getByText(name, { exact: true }).click()
+        assert.equal(await page.locator('.match-tile').count(), name === 'All' ? 3 : 1)
+      }
+      await page.locator('.match-tile a').first().click()
+      await see('.md-score .completed')
+      assert.ok(page.url().endsWith('/matches/' + rows[6].id))
+      await see('.md-players :text("Test batter")')
+      await see('.match-details :text("No messages yet.")')
+      assert.equal(await page.locator('.md-delivery').count(), 3)
+      assert.equal(await page.locator('.md-metrics .ball').count(), 6)
+      assert.equal(await page.locator('.md-tabs button').count(), 7)
+      for (const width of [390, 768, 1024, 1440]) {
+        await page.setViewportSize({ width, height: 900 })
+        const layout = await page.evaluate(() => [
+          document.documentElement.scrollWidth,
+          getComputedStyle(document.querySelector('.md-grid')).gridTemplateColumns.split(' ').length
+        ])
+        console.log('Details layout', width, layout)
+        assert.deepEqual(layout, [width, width < 768 ? 1 : width <= 1150 ? 2 : 3])
+      }
+      for (const tab of (await page.locator('.md-tabs button').all()).slice(1)) {
+        await tab.click()
+        assert.equal(await page.locator('.md-shell h2').textContent(), await tab.textContent())
+      }
+      await page.locator('.md-shell button').click()
+      await see('.md-grid')
+      await page.goBack()
+      await see('#live .badge.snapshot')
+    }
+    await page.locator('#live .filters button').first().click()
+    rows[0].status = 'completed'
+    rows[0].providerStatus = 'Finished'
+    native.notifyHome()
+    await see('#live .notice:has-text("No live matches right now.")')
+    assert.equal(await page.locator('#live article').count(), 0)
+    assert.equal(await page.locator('#live h2').textContent(), 'LIVE MATCHES')
+    rows[0].status = 'live'
+    rows[0].providerStatus = 'Innings Break'
+  }
+  await page.goto(url)
+  await see('#live .badge.snapshot')
+  for (const [state, message] of [['stale', 'out of date'], ['unavailable', 'temporarily unavailable']]) {
     liveFeed.state = state
     liveFeed.activeIds = []
     native.notifyHome()
-    await see('#live .notice:has-text("' + message + '")')
+    await see('#live .heading:has-text("' + message + '")')
   }
   Object.assign(liveFeed, { state: 'ready', activeIds })
   native.notifyHome()
@@ -155,9 +249,73 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   await see('#live a:text("View Scorecard")')
   await click('.filters button:text("Live")')
   await see('#live .ball')
+  await click('#live article a')
+  await see('.md-score .live')
+  await see('.md-stack :text("Predictions are closed for this innings")')
+  rows[0].providerStatus = '1st Innings'
+  await page.reload()
+  await see('.md-stack :text("Sign in as a fan")')
+  await see('text=Socket · Connected')
+  const matchId = rows[0].id
+  const emit = (name, fields = {}) => rooms.to(matchId).emit(name, { matchId, ...fields })
+  assert.ok(deliverySocket.url().endsWith('since=6'))
+  for (const seq of [8, 7, 8]) deliverySocket.send(JSON.stringify({
+    matchId, type: 'ball', seq, innings: 1, over: 1, ballInOver: seq - 6, runs: 1, batter: 'Player ' + seq
+  }))
+  await see('.md-players :text("Player 8")')
+  for (const moderationStatus of ['blocked', 'approved', 'approved']) {
+    emit('newChatMessage', { moderationStatus, id: moderationStatus, text: 'Room post' })
+  }
+  await see('.md-message:text("Room post")')
+  assert.equal(await page.locator('.md-message').count(), 1)
+  rows[0].innings[0].score.runs = 156
+  emit('scoreUpdate')
+  await see('.md-score :text("156/2")')
+  rows[0].currentInnings = 2
+  emit('inningsUpdate')
+  await see('.md-line :text("Innings 2")')
+  rows[0].status = 'completed'
+  rows[0].providerStatus = 'Finished'
+  emit('matchCompleted')
+  await see('.md-score .completed')
+  Object.assign(rows[0], { status: 'live', providerStatus: '1st Innings', currentInnings: 1 })
+  rows[0].innings[0].score.runs = 154
+  await page.route('**/api/matches/*/chat', route => route.fulfill({ json: { messages: [
+    { _id: '1', moderationStatus: 'approved', text: 'Approved post' },
+    { _id: '2', moderationStatus: 'blocked', text: 'Rejected post' }
+  ] } }), { times: 1 })
+  await page.goto(url + '/matches/' + rows[3].id)
+  await see('.md-score :text("Match has not started yet")')
+  await see('.md-message:text("Approved post")')
+  assert.equal(await page.locator('.md-message').count(), 1)
+  assert.equal(await page.locator('.md-score .score, .md-delivery, .md-score .demo-tag').count(), 0)
+  await page.route('**/api/matches/*/balls*', route => route.fulfill({ json: { balls: [] } }), { times: 1 })
+  await page.goto(url + '/matches/' + rows[6].id)
+  await see('.md-score .completed')
+  await see('.md-stack :text("Ball-by-ball data unavailable.")')
+  await see('.md-stack :text("Predictions are closed")')
+  await click('#match-tab-Ball-by-Ball-Commentary')
+  await see('.bb :text("Ball-by-ball commentary unavailable.")')
+  await page.route('**/api/matches/*/balls*', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+  await page.reload()
+  await click('#match-tab-Ball-by-Ball-Commentary')
+  await click('.bb .retry')
+  await see('.bb-event')
+  assert.equal(await page.locator('.bb-event').count(), 6)
+  await click('.bb-controls button:has-text("Wickets")')
+  assert.equal(await page.locator('.bb-event').count(), 1)
+  await page.route('**/api/matches', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+  await page.reload()
+  await click('.match-details .retry')
+  await see('.md-score .completed')
+  await click('header .logo')
   await click('.arena a[href="/matches/demo"]')
-  await see('.soon h1')
-  await click('.soon a')
+  await see('.md-score .demo-tag')
+  await click('.md-back')
+  await see('.matches-page')
+  await page.goto(url + '/matches/unknown')
+  await see('.match-details :text("Match not found.")')
+  await click('header .logo')
   await see('.hero')
   const pending = Promise.withResolvers()
   let mode = 'failure'
@@ -183,7 +341,7 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   await see('#live :text("requires account access")')
   mode = 'empty'
   await click('#live .retry')
-  await see('#live :text("No matches are live")')
+  await see('#live :text("No live matches right now.")')
   mode = 'ok'
   await page.reload()
   await see('#live .ball')
@@ -198,6 +356,20 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   await page.reload()
   await see('.arena :text("Demo match unavailable")')
   await see('.ticker :text("No live matches")')
+  const dashboardRequest = Promise.withResolvers()
+  await page.route('**/api/matches', async route => {
+    await dashboardRequest.promise
+    await route.fulfill({ status: 503, json: {} })
+  }, { times: 1 })
+  await page.goto(url + '/matches', { waitUntil: 'domcontentloaded' })
+  await see('#live .skeleton')
+  dashboardRequest.resolve()
+  await see('#live :text("Feed temporarily unavailable")')
+  await click('#live .retry')
+  for (const [tab, empty] of [['Live', 'No live matches'], ['Upcoming', 'No upcoming fixtures'], ['Completed', 'No results available']]) {
+    await click('#live .filters button:has-text("' + tab + '")')
+    await see('#live .notice:has-text("' + empty + '")')
+  }
   await click('.toggle')
   await click('.mobile-login')
   await see('h1:text("Welcome Back!")')

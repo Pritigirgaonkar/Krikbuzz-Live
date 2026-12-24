@@ -16,7 +16,7 @@ export const askMatchAI = async (req, res) => {
       });
     }
 
-    if (question.trim().length > 500) {
+    if (question.length > 500) {
       return res.status(400).json({
         message: "Question cannot exceed 500 characters."
       });
@@ -40,10 +40,11 @@ export const askMatchAI = async (req, res) => {
       });
     }
 
-    const needsBatters = /scorers?\b|most runs|top scored/i.test(question);
+    const normalized = question.trim().replace(/\s+/g, " ");
+    const needsBatters = /scorers?\b|most runs|top scored/i.test(normalized);
     const balls = needsBatters ? await Ball.find({ match: match._id, ...cycleBalls(match) })
       .select("innings batter batterRuns extras runs isLegal isWicket").lean() : [];
-    const answer = await askCricketQuestion(question.trim(), match, balls);
+    const answer = await askCricketQuestion(normalized, match, balls);
 
     return res.status(200).json({ answer });
 

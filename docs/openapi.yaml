@@ -28,9 +28,8 @@ tags:
   - name: Simulation
     description: Demo match simulator
 
-
-
 paths:
+
   # ---------------- HEALTH CHECK ----------------
 
   /api/health:
@@ -47,13 +46,14 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - status
                 properties:
                   status:
                     type: string
+                    enum:
+                      - ok
                     example: ok
-                  message:
-                    type: string
-                    example: Krikbuzz Live API is running
 
   # ---------------- AUTHENTICATION ----------------
 
@@ -109,25 +109,29 @@ paths:
         "500":
           description: Internal server error
 
+  # ---------------- MATCHES ----------------
+
   /api/matches:
     get:
       tags:
         - Matches
       summary: Get all cricket matches
-      description: Return upcoming, live, and completed matches.
+      description: Returns upcoming, live, and completed matches, including the demo match with ID demo.
       operationId: getMatches
       responses:
         "200":
           description: Matches retrieved successfully
-          content: 
+          content:
             application/json:
               schema:
                 type: object
+                required:
+                  - matches
                 properties:
                   matches:
                     type: array
                     items:
-                      $ref: "#/components/schemas/Match"  
+                      $ref: "#/components/schemas/Match"
         "500":
           description: Internal server error
 
@@ -136,7 +140,7 @@ paths:
       tags:
         - Matches
       summary: Get ball-by-ball feed
-      description: Returns every delivery with a squence number that the supplied squence.
+      description: Returns every delivery with a sequence number greater than the supplied sequence.
       operationId: getMatchBalls
       parameters:
         - name: id
@@ -149,7 +153,7 @@ paths:
         - name: since
           in: query
           required: false
-          description: Return only balls with a squence number greater that this value.
+          description: Returns only balls with a sequence number greater than this value.
           schema:
             type: integer
             minimum: 0
@@ -162,25 +166,29 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - balls
                 properties:
                   balls:
                     type: array
                     items:
                       $ref: "#/components/schemas/Ball"
         "400":
-          description: Invalid squence number 
+          description: Invalid sequence number
         "404":
           description: Match not found
         "500":
           description: Internal server error
 
+  # ---------------- PREDICTIONS ----------------
+
   /api/matches/{id}/predictions:
     post:
       tags:
         - Predictions
-      summary: Submit an over perdiction
+      summary: Submit an over prediction
       description: Allows an authenticated fan to predict the total runs scored in an over. Only one prediction is allowed per user per innings per over, before the over starts.
-      operationId: submitPrediction 
+      operationId: submitPrediction
       security:
         - BearerAuth: []
       parameters:
@@ -213,7 +221,9 @@ paths:
         "404":
           description: Match not found
         "500":
-          description: Internal server error     
+          description: Internal server error
+
+  # ---------------- LEADERBOARD ----------------
 
   /api/matches/{id}/leaderboard:
     get:
@@ -239,20 +249,22 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - leaderboard
                 properties:
                   leaderboard:
                     type: array
                     items:
                       $ref: "#/components/schemas/LeaderboardEntry"
-
         "401":
           description: Authentication required
         "404":
           description: Match not found
         "500":
-          description: Internal server error    
+          description: Internal server error
 
-  
+  # ---------------- CHAT ----------------
+
   /api/matches/{id}/chat:
     post:
       tags:
@@ -293,20 +305,20 @@ paths:
           description: Message blocked by AI moderation
         "429":
           description: Chat rate limit exceeded
-        "503":
-          description: Moderation unavailable. No message was saved.
         "500":
           description: Internal server error
+
+  # ---------------- AI ASK MATCH ----------------
 
   /api/matches/{id}/ask:
     post:
       tags:
         - AI
       summary: Ask AI about cricket match
-      description: Answers user questions using stored match information and ball-by-ball data. The AI must not invent statistics or events. If the answer is unavilble in stored data, it must clearly say so.
+      description: Answers user questions using stored match information and ball-by-ball data. AI must not invent statistics or events. If the answer is unavailable in stored data, it must clearly say so.
       operationId: askMatchAI
       security:
-        - BearerAuth: [] 
+        - BearerAuth: []
       parameters:
         - name: id
           in: path
@@ -320,7 +332,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AskMatchRequest"  
+              $ref: "#/components/schemas/AskMatchRequest"
       responses:
         "200":
           description: AI answer generated successfully
@@ -337,12 +349,14 @@ paths:
         "500":
           description: AI service or server error
 
+  # ---------------- SIMULATION ----------------
+
   /api/matches/{id}/simulate:
     post:
       tags:
         - Simulation
       summary: Start or control match simulation
-      description: Allows an authentication admin to start the demo match simulator. The simlator generates at least one delivery every 3 seconds.
+      description: Allows an authenticated admin to start the demo match simulator. The simulator generates at least one delivery every 3 seconds.
       operationId: simulateMatch
       security:
         - BearerAuth: []
@@ -361,6 +375,10 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - message
+                  - matchId
+                  - status
                 properties:
                   message:
                     type: string
@@ -378,13 +396,14 @@ paths:
         "404":
           description: Match not found
         "409":
-          description: Match simulation is already runnung or cannot be started
+          description: Match simulation is already running or cannot be started
         "500":
-          description: Internal server error                                          
-
-                            
+          description: Internal server error
 
 components:
+
+  # ---------------- SCHEMAS ----------------
+
   schemas:
 
     SignupRequest:
@@ -404,7 +423,7 @@ components:
         password:
           type: string
           minLength: 6
-          writeOnly: true
+          example: securePass123
 
     LoginRequest:
       type: object
@@ -418,16 +437,25 @@ components:
           example: rahul@example.com
         password:
           type: string
-          writeOnly: true
+          example: securePass123
 
     AuthResponse:
       type: object
+      required:
+        - token
+        - user
       properties:
         token:
           type: string
           description: JWT authentication token
+          example: eyJhbGciOiJIUzI1NiJ9.example.signature
         user:
           type: object
+          required:
+            - id
+            - name
+            - email
+            - role
           properties:
             id:
               type: string
@@ -437,6 +465,7 @@ components:
               example: Rahul Sharma
             email:
               type: string
+              format: email
               example: rahul@example.com
             role:
               type: string
@@ -450,12 +479,12 @@ components:
       properties:
         id:
           type: string
-          example: 675abc1234567890abcdef12
+          example: demo
         title:
           type: string
           example: India vs Australia
         teamA:
-          $ref: "#/components/schemas/Team"   
+          $ref: "#/components/schemas/Team"
         teamB:
           $ref: "#/components/schemas/Team"
         status:
@@ -472,6 +501,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Innings"
+        scoreboard:
+          type: object
+          properties:
+            runs:
+              type: integer
+              example: 156
+            wickets:
+              type: integer
+              example: 4
+            legalBalls:
+              type: integer
+              example: 108
+            overs:
+              type: number
+              example: 18
+            runRate:
+              type: number
+              example: 8.67
         isDemo:
           type: boolean
           example: true
@@ -513,13 +560,20 @@ components:
 
     Ball:
       type: object
+      required:
+        - seq
+        - innings
+        - over
+        - runs
+        - isLegal
+        - isWicket
       properties:
-        id: 
+        id:
           type: string
           example: 675abc1234567890abcdef34
         seq:
           type: integer
-          description: Increasing squence number within a match
+          description: Increasing sequence number within a match.
           example: 13
         innings:
           type: integer
@@ -557,7 +611,7 @@ components:
             - leg-bye
         isLegal:
           type: boolean
-          example: false
+          example: true
         isWicket:
           type: boolean
           example: false
@@ -567,9 +621,8 @@ components:
           example: null
         commentary:
           type: string
-          example: Kohli drives it through the covers for four!      
+          example: Kohli drives it through the covers for four!
 
-    
     PredictionRequest:
       type: object
       required:
@@ -605,6 +658,7 @@ components:
           properties:
             id:
               type: string
+              example: 675abc1234567890abcdef56
             innings:
               type: integer
               example: 1
@@ -613,6 +667,10 @@ components:
               example: 5
             bucket:
               type: string
+              enum:
+                - "0-5"
+                - "6-10"
+                - "11+"
               example: "6-10"
             points:
               type: integer
@@ -644,9 +702,8 @@ components:
           example: 3
         totalPredictions:
           type: integer
-          example: 5  
+          example: 5
 
-        
     ChatRequest:
       type: object
       required:
@@ -711,6 +768,8 @@ components:
         answer:
           type: string
           example: India has scored 156 runs in the current innings.
+
+  # ---------------- SECURITY ----------------
 
   securitySchemes:
     BearerAuth:

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { errorMessage } from '../services/api'
-import { loadMatches, watchMatches } from '../services/matchService'
+import { useRooms } from './useRealtime'
+import { watchMatches, watchBoard } from '../services/live'
+import { loadMatches } from '../services/matchService'
 import { loadLeaders } from '../services/leaderboardService'
 import { ordered, startTime } from '../utils/match'
 
@@ -26,21 +28,23 @@ export function useFeed(loader, key, refresh = 0, subscribe) {
       try {
         const data = await loader(key, signal)
         retryDelay = 5000
-        if (!signal.aborted) setState({ data })
+        if (!signal.aborted && !queued) setState({ data })
       } catch (error) {
         if (refresh && (error.response?.status >= 500 || ['ERR_NETWORK', 'ECONNABORTED'].includes(error.code))) {
           next = retryDelay
           retryDelay = Math.min(30000, retryDelay * 2)
         }
-        if (!signal.aborted) setState({ error: errorMessage(error), data: [] })
+        if (!signal.aborted && !queued) setState(old => subscribe && old.data.length && ![401, 403].includes(error.response?.status)
+          ? { ...old, stale: true } : { error: errorMessage(error), data: [] })
       }
       reading = false
-      if (!signal.aborted && next) timer = setTimeout(read, queued ? 0 : next)
+      if (!signal.aborted && (next || queued)) timer = setTimeout(read, queued ? 0 : next)
       queued = false
     }
     read()
-    subscribe?.(read, signal)
+    const stop = subscribe?.(read, signal)
     return () => {
+      stop?.()
       controller.abort()
       clearTimeout(timer)
     }
@@ -52,27 +56,37 @@ export function useFeed(loader, key, refresh = 0, subscribe) {
 }
 
 export function useMatches() {
+  const feeds = useMatchFeeds()
+  const leaderboard = useFeed(loadLeaders, null, 60000, watchBoard)
+  return { ...feeds, leaderboard }
+}
+
+export function useMatchFeeds() {
   const feed = useFeed(loadMatches, null, 30000, watchMatches)
-  const leaderboard = useFeed(loadLeaders, null, 60000)
   const matches = feed.data.matches ?? []
   const info = feed.data.liveFeed
   const notice = ({
-    disabled: 'Live updates are switched off.',
+    disabled: 'Automatic live updates paused',
     starting: 'Checking for live matches…',
     stale: 'Live scores are out of date.',
     partial: 'Some live scores are unavailable.',
     unavailable: 'Live updates are temporarily unavailable.'
   })[info?.state ?? 'unavailable']
   const active = new Set(info?.activeIds)
-  const live = ordered(matches, 'live', Date.now()).filter(m => active.has(m.providerMatchId))
   const now = Date.now()
+  const candidates = ordered(matches, 'live', now)
+  const live = info?.state === 'disabled'
+    ? candidates.filter(m => startTime(m.updatedAt) >= startTime(m.matchDate) && startTime(m.updatedAt) <= now)
+      .map(m => ({ ...m, snapshotAt: m.updatedAt }))
+    : candidates.filter(m => active.has(m.providerMatchId))
   const stored = matches.find(m => m.id === 'demo')
+  useRooms(matches.filter(m => m.id === 'demo' || m.status === 'live' || (m.status === 'upcoming' && startTime(m.matchDate) > now)))
   const demo = stored?.status === 'live' && !(startTime(stored.updatedAt) > now - 30000)
     ? { ...stored, status: 'snapshot' } : stored
   return {
     live: { ...feed, data: live, notice, lastSuccess: info?.lastSuccess },
     upcoming: { ...feed, data: ordered(matches, 'upcoming', now) },
     completed: { ...feed, data: ordered(matches, 'completed', now) },
-    leaderboard, demo,
+    demo,
     demoState: feed }
 }

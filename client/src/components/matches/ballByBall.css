@@ -1,0 +1,41 @@
+.match-details .bb { padding: 0; text-align: left; max-width: 1080px; margin-inline: auto }
+.bb-title,.bb-title h2,.bb-team,.bb-head,.bb-update,.bb-update time,.bb-controls,.bb-innings,.bb-over h3 {
+  display: flex; align-items: center; gap: 10px;
+}
+.bb-title,.bb-head,.bb-controls,.bb-innings,.bb-update { flex-wrap: wrap }
+.bb-title { margin-bottom: 12px }
+.bb-title h2 { margin: 0; font-size: clamp(23px,3vw,30px) }
+.bb-title svg,.bb-team b { color: var(--color-mint) }
+.bb-title button,.bb-over h3 small { margin-left: auto }
+.bb-head,.bb-controls,.bb-update { justify-content: space-between }
+.bb .bb-head { margin-bottom: 18px; background: linear-gradient(115deg,#0b392d,#031c17) }
+.bb-team { gap: 14px; font-size: 18px }
+.bb-team .crest { width: 44px; height: 44px }
+.bb-team b { border-left: 1px solid #29604d; padding-left: 16px; font-size: 22px }
+.bb small,.bb-update { display: block; color: #b4d2c8; font-size: 13px; font-weight: 500 }
+.bb .bb-update { display: flex; width: 100%; border-top: 1px solid #245541; padding-top: 10px }
+.bb-update span { color: var(--color-gold) }
+.bb-innings button { border: 1px solid #34755c; border-radius: 10px; padding: 9px 15px; font-weight: 600 }
+.bb-innings button[aria-pressed=true] { background: #104836; color: var(--color-mint); border-color: currentColor }
+.bb-controls { margin-bottom: 16px }
+.bb .bb-over { padding: 0; overflow: hidden; margin-bottom: 16px }
+.bb-over h3 { background: #103c30; font-weight: 700; padding: 12px 20px; font-size: 16px }
+.bb-event { display: grid; grid-template-columns: 42px 34px 1fr; gap: 14px; align-items: center; padding: 14px 20px; border-top: 1px solid #1b4136 }
+.bb-event > strong { font-variant-numeric: tabular-nums }
+.bb-event .ball { width: 34px; height: 34px; font-size: 14px; position: relative }
+.bb-event:not(:last-child) .ball::after { content: ''; width: 1px; height: 41px; position: absolute; top: 100%; background: #2d5749 }
+.bb-event .dot { background: #39454b }
+.bb-event .extra { background: #ffae40; color: #2e1b03 }
+.bb-event b { color: #f3fff9; font-weight: 650 }
+.bb .bb-event p { margin: 3px 0 0; color: #b4cfc5; font-size: 13px }
+@media (max-width: 620px) {
+  .bb-team { width: 100%; font-size: 15px; gap: 10px }
+  .bb-team b { margin-left: auto; font-size: 18px; padding-left: 10px }
+  .bb .filters { display: flex; width: 100% }
+  .bb .filters button { flex: auto; font-size: 12px; padding-inline: 5px }
+  .bb .filters button:nth-child(2) { flex-shrink: 0 }
+  .bb-event { padding: 12px; gap: 9px; grid-template-columns: 32px 28px 1fr; font-size: 13px }
+  .bb-event .ball { width: 28px; height: 28px; font-size: 12px }
+  .bb-over h3 { padding: 10px 12px }
+  .bb small,.bb .bb-event p,.bb-update { font-size: 12px }
+}

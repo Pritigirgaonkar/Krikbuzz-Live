@@ -1,0 +1,100 @@
+.matches-page {
+  background: radial-gradient(ellipse at 30% 0%, #07332b66, transparent 60%), #020f0e;
+  min-height: 72vh;
+  padding-bottom: 68px;
+}
+.matches-width { width: min(95%, 1560px); margin-inline: auto }
+.matches-banner {
+  background: linear-gradient(90deg,#02110ff5 4%,#001411b3 45%,#004c3c40),
+    url('/images/stadium.webp') center 48% / cover;
+  border-block: 1px solid #196650;
+  padding: clamp(24px,2vw,36px) 2.5%;
+}
+.matches-banner h1 {
+  font: 800 clamp(32px,2.7vw,46px)/1.12 var(--font-sans);
+  text-transform: none;
+  margin: 0 0 8px;
+  letter-spacing: -.035em;
+}
+.matches-banner p { color: #e4f3ef; font-size: clamp(14px,1.2vw,19px) }
+.match-tools, .match-search, .formats, .match-caption, .match-meta, .match-side, .match-tile .card-bottom span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.match-tools { padding-top: 18px; gap: clamp(14px,1.7vw,30px) }
+.match-tools .filters, .match-search, .formats button {
+  border: 1px solid #496c66;
+  border-radius: 12px;
+  background: #021312;
+}
+.match-tools .filters { flex: 1; padding: 0; color: white; max-width: 650px; margin-right: auto }
+.match-tools .filters button, .formats button {
+  flex: 1;
+  min-height: 42px;
+  font-weight: 650;
+  font-size: clamp(13px,1.05vw,17px);
+  padding: 8px clamp(10px,1.05vw,19px);
+  border-radius: 11px;
+}
+.match-tools .filters button { min-height: 50px }
+.match-tools .filters span::before { content: '(' }
+.match-tools .filters span::after { content: ')' }
+.match-tools .filters button[aria-pressed=true], header:has(a[href="/matches"][aria-current]) .tabs a[aria-current] {
+  background: linear-gradient(135deg,#008e5e,#006948);
+  box-shadow: inset 0 0 0 1px #1ec789;
+  color: white;
+  border-radius: 11px;
+}
+.formats button:hover { border-color: var(--color-mint) }
+.formats button[aria-pressed=true] { color: #021512; background: var(--color-mint); border-color: var(--color-mint) }
+.match-search { flex: 0 1 385px; min-width: 0; padding: 0 14px; height: 46px; border-color: #399b84 }
+.match-search:focus-within { outline: 2px solid var(--color-mint) }
+.match-search input { min-width: 0; width: 100%; font-size: 14px; outline: none }
+.match-search input::placeholder { color: #c5d6d3 }
+.match-caption { flex-wrap: wrap; margin: 16px 0; gap: 6px 16px; font-size: 13px }
+.match-caption h2 { font-size: 21px; letter-spacing: .02em; margin: 0 }
+.matches-page .cards { gap: clamp(14px,1.35vw,24px) }
+.match-tile {
+  gap: 12px;
+  padding: 16px clamp(14px,1.3vw,24px);
+  background: linear-gradient(120deg,#081f1d,#061616);
+  border-color: #216956;
+  overflow-wrap: anywhere;
+}
+.match-tile[data-status=live] { border-color: #0ba871 }
+.match-tile[data-status=upcoming] { border-color: #456562 }
+.match-meta { gap: 8px; font-size: clamp(13px,1vw,16px); line-height: 1.3; flex-wrap: wrap }
+.match-meta strong { flex: 1 1 105px }
+.match-meta b { background: #203c37; border: 1px solid #40615a; border-radius: 10px; padding: 4px 9px; font-size: 12px }
+.match-meta .badge { color: white; letter-spacing: .025em; font-size: 11px }
+.match-meta .live { background: #cc1833 }
+.match-meta .live i { background: white }
+.match-meta .upcoming { background: #063c6c; border: 1px solid #1975b5 }
+.match-meta .completed { background: #03563b; border: 1px solid #158558 }
+.match-meta .snapshot { color: var(--color-gold) }
+.match-side { padding-block: 9px; line-height: 1.3; gap: 14px }
+.match-side + .match-side { border-top: 1px solid #19302c }
+.match-side .crest { width: clamp(36px,3.1vw,50px); height: auto; aspect-ratio: 1 }
+.match-side small { display: block; font-weight: 450; font-size: 12px; margin-top: 3px; color: #c7d6d4 }
+.match-side .score { flex: none }
+.match-summary { background: #103327; color: #b1f5be; border-radius: 9px; padding: 6px; text-align: center; font-weight: 650; font-size: 13px }
+.match-tile .card-bottom { color: #e4efed; border-color: #223e39; gap: 12px }
+.match-tile .card-bottom > div { flex: 1 1 148px; display: grid; gap: 6px }
+.match-tile .card-bottom span { gap: 6px }
+.match-tile .text-link { color: white; border: 1px solid var(--color-mint); border-radius: 8px; padding: 0 12px }
+.match-tile .text-link:hover { background: #005f44 }
+@media (max-width: 1150px) {
+  .match-tools { flex-wrap: wrap }
+  .match-tools .filters { flex-basis: 100%; max-width: none }
+  .match-search { flex: 1 }
+  .match-side { gap: 9px }
+}
+@media (max-width: 767px) {
+  .matches-width { width: 92% }
+  .matches-banner { padding-inline: 0; background-position: 65% center }
+  .match-search, .formats { flex-basis: 100% }
+  .match-tools { gap: 10px }
+  .match-tools .filters button { padding: 6px 3px; gap: 4px; font-size: 12px; min-height: 44px }
+  .match-tools .filters svg { display: none }
+}

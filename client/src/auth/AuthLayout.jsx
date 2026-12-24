@@ -5,10 +5,10 @@ import { useAuth } from './AuthContext'
 import { Logo } from '../components/layout/Navigation'
 import '../pages/login.css'
 
-const links = [['Home', '/'], ['Live Scores', '/#live'], ['Predictions', '/predictions'], ['Leaderboard', '/#leaderboard'], ['Insights', '/insights']]
+const links = [['Home', '/'], ['Live Scores', '/#live'], ['Predictions', '/my-predictions'], ['Leaderboard', '/leaderboard'], ['Insights', '/insights']]
 
 function Links({ label, signup }) {
-  return <nav aria-label={label}>{links.filter(([, to]) => signup || to !== '/#leaderboard')
+  return <nav aria-label={label}>{links.filter(([, to]) => signup || to !== '/leaderboard')
     .map(([name, to]) => <Link key={to} to={to}>{name}</Link>)}</nav>
 }
 
@@ -42,7 +42,10 @@ export default function AuthLayout({ signup = false, stadium, children }) {
     window.scrollTo({ top: 0, behavior: 'instant' })
     return () => { document.title = previous }
   }, [title])
-  if (user) return <Navigate replace to={/^\/(#(home|live|results|upcoming|leaderboard))?$/.test(destination) ? destination : '/'} />
+  const safeReturn = /^\/(#(home|live|results|upcoming|leaderboard))?$/.test(destination) ||
+    ['/my-predictions', '/profile', '/admin'].includes(destination) ||
+    /^\/matches\/(demo|[a-f\d]{24})#(predictions|chat|ask|leaderboard)$/.test(destination)
+  if (user) return <Navigate replace to={safeReturn ? destination : '/'} />
   return <div className={signup ? 'auth-page signup' : 'auth-page'}>
     <a className="skip" href="#welcome">Skip to {title.toLowerCase()}</a>
     <header><div className="auth-width">

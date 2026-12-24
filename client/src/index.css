@@ -60,6 +60,22 @@ header { position: sticky; top: 0; background: #04110dfc; border-bottom: 1px sol
 .tabs a:hover, .filters button:hover { color: #fff; background: var(--color-raised) }
 .tabs a[aria-current] { background: #093b2b; color: var(--color-mint) }
 .actions { font-size: 14px; font-weight: 600 }
+.actions:has(.avatar) { gap: 10px }
+.actions .admin-link { color: var(--color-mint) }
+.actions .btn { white-space: nowrap }
+@media (max-width: 430px) {
+  .actions:has(.avatar) { gap: 5px }
+  .actions .admin-link { display: none }
+  .bar:has(.avatar) .actions .btn { padding-inline: 8px }
+}
+@media (max-width: 370px) {
+  .bar .actions a.avatar { display: none }
+}
+@media (min-width: 901px) and (max-width: 1380px) {
+  .bar:has(.avatar) { gap: 6px }
+  .bar:has(.avatar) #menu.tabs a { padding-inline: clamp(4px,calc(3vw - 23px),16px); font-size: 12px; white-space: nowrap }
+  .bar:has(.avatar) .actions .btn { padding-inline: 12px }
+}
 .actions .btn { min-height: 41px; padding-inline: 19px }
 .login:hover,footer nav a:hover { color: var(--color-mint) }
 .toggle,.tabs .mobile-login { display: none }
