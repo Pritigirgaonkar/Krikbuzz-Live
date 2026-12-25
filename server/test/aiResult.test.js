@@ -12,6 +12,25 @@ const ask = (question, fields = {}) => askCricketQuestion(question, {
   innings: [first, chase()], ...fields
 }, []);
 
+test("finished Sportmonks match with a stale live flag", async () => {
+  const match = {
+    provider: "sportmonks", providerMatchId: "71111", matchType: "T20I",
+    status: "completed", providerStatus: "Finished", providerLive: true,
+    currentInnings: 2, isDemo: false,
+    innings: [
+      { inningsNumber: 1, battingTeam: "India",
+        score: { runs: 191, wickets: 8, legalBalls: 120, overs: "20.0", runRate: 9.55 } },
+      { inningsNumber: 2, battingTeam: "Sri Lanka",
+        score: { runs: 161, wickets: 7, legalBalls: 120, overs: "20.0", runRate: 8.05 } }
+    ]
+  };
+  const winner = fields => askCricketQuestion("Who won this match?", { ...match, ...fields }, []);
+  assert.equal(await winner(), "India won by 30 runs.");
+  for (const providerStatus of ["", "Live", "Abandoned", "DLS", "No Result"])
+    assert.match(await winner({ providerStatus }), /not available/);
+  assert.match(await winner({ status: "live" }), /not available/);
+});
+
 test("winner and margin use innings order and stored scores", async () => {
   for (const q of ["Who won?", "Which team won this match?", "What was the winning margin?",
     "Who won the match and by how much?", "By how many runs did India win the match?",

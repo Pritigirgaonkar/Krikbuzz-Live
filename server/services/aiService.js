@@ -55,7 +55,9 @@ const differenceQuestion = /^(?:(?:run|score)[ -]difference|difference in (?:run
 
 function matchResult(q, match) {
   const { innings, matchType, providerStatus, title, seriesName } = match;
-  if (match.status !== "completed" || match.providerLive ||
+  // Sportmonks can retain its live flag after explicitly marking a match finished.
+  const finished = match.provider === "sportmonks" && /^finished$/i.test(providerStatus?.trim());
+  if (match.status !== "completed" || (match.providerLive && !finished) ||
       !/^(?:t20i?|odi|one day international|list a)$/i.test(matchType?.trim() ?? "") ||
       !/^(?:finished|completed?|tied?)?$/i.test(providerStatus?.trim() ?? "") ||
       /\b(?:d[. /-]*l[. /-]*s?|duckworth|revised target|super over|bowl[ -]?out|abandoned|cancelled|no result)\b/i.test(`${title} ${seriesName}`) ||
