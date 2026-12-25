@@ -145,6 +145,9 @@ const matchSchema = new mongoose.Schema(
           default: []  
         },
 
+        summaries: { type: Map, of: new mongoose.Schema({
+          inningsNumber: Number, source: String, highlights: [String], fingerprint: String
+        }, { _id: false }) },
         demoOwner: String,
         demoLeaseUntil: Date,
         demoCycle: Number,

@@ -10,7 +10,8 @@ import { fileURLToPath } from "url";
 import { createServer } from "http";
 
 import connectDB from "./config/db.js";
-import { initializeSocket } from "./services/websocketService.js";
+import { initializeSocket, receiveHub } from "./services/websocketService.js";
+import { createHub } from "./services/redisHub.js";
 
 import authRoutes from "./routes/authRoutes.js";
 import matchRoutes from "./routes/matchRoutes.js";
@@ -42,6 +43,10 @@ if (main) {
 }
 
 export const app = express();
+if (process.env.NODE_ENV === "production" && process.env.RENDER === "true") {
+  // Trust only the immediate ingress, ignoring caller-supplied X-Forwarded-For prefixes.
+  app.set("trust proxy", 1);
+}
 
 // Middleware
 app.use(cors({ origin: process.env.CLIENT_URL || "*" }));
@@ -90,7 +95,6 @@ const startServer = async () => {
     // Initialize Socket.IO
     const io = initializeSocket(httpServer);
     const worker = getLiveWorker();
-    const enabled = process.env.LIVE_POLL_ENABLED === "true";
     let closing = false;
     const shutdown = async () => {
       if (closing) return;
@@ -98,6 +102,8 @@ const startServer = async () => {
       startup.abort();
       try {
         await Promise.all([worker.stop(), stopSimulations()]);
+        if (io.hub?.worker) await io.hub.releaseWorker();
+        io.hub?.close();
         io.nativeFeed.close();
         await new Promise(resolve => io.close(resolve));
         await mongoose.disconnect();
@@ -108,6 +114,15 @@ const startServer = async () => {
     };
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
+    if (process.env.REDIS_URL) {
+      io.hub = await createHub(process.env.REDIS_URL, process.env.REDIS_CHANNEL || "krikbuzz:v1",
+        receiveHub, () => { process.exitCode = 1; void shutdown(); });
+      io.hub.worker = process.env.REDIS_WORKER === "true" && await io.hub.claimWorker();
+      if (process.env.REDIS_WORKER === "true" && !io.hub.worker)
+        throw new Error("Redis worker lease already held");
+      if (closing) return;
+    }
+    const background = !io.hub || io.hub.worker;
 
     httpServer.listen(PORT, () => {
       console.log(`Krikbuzz server running on port ${PORT}`);
@@ -116,11 +131,14 @@ const startServer = async () => {
     await connectDB(startup.signal);
     if (closing) return;
 
-    if (process.env.DEMO_AUTO_START === "true" && !await startDemo() && !closing) {
+    if (background && process.env.DEMO_AUTO_START === "true" && !await startDemo() && !closing) {
       throw new Error("Unable to start the demo worker");
     }
     if (closing) return;
-    if (enabled) worker.start(() => io.nativeFeed.notifyHome());
+    if (background && process.env.LIVE_POLL_ENABLED === "true") worker.start(() => {
+      io.nativeFeed.notifyHome();
+      io.hub?.send("feed", worker.status());
+    });
   } catch (error) {
     console.error("Server startup failed:", error.name);
     process.exit(1);

@@ -1,5 +1,6 @@
 import { findMatch } from "../services/demo.js";
 import { getLiveWorker } from "../services/liveSyncService.js";
+import { liveStatus } from "../services/websocketService.js";
 
 import Match from "../models/Match.js";
 
@@ -38,7 +39,7 @@ export const getMatches = async (req, res) => {
       return { ...fields, id: String(m._id) === String(demo?._id) ? "demo" : String(m._id) };
     });
     return res.status(200).json({
-      liveFeed: getLiveWorker().status(),
+      liveFeed: liveStatus(getLiveWorker()),
       totalMatches: matches.length,
       matches: publicMatches
     });

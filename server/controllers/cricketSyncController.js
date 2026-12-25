@@ -1,5 +1,7 @@
 
 import Match from "../models/Match.js";
+import { summarizeReal } from "../services/inningsSummary.js";
+import { sharedHub } from "../services/websocketService.js";
 import Ball from "../models/Ball.js";
 import { mapDeliveries, DeliveryError } from "../services/deliveryMapper.js";
 import { storeDeliveries, SequenceConflict } from "../services/deliveryStorage.js";
@@ -20,6 +22,7 @@ const storeFixture = async (data) => {
     { $set: fields },
     { upsert: true, returnDocument: "after", runValidators: true, includeResultMetadata: true }
   );
+  void summarizeReal(result.value);
   return { match: result.value, created: Boolean(result.lastErrorObject?.upserted) };
 };
 
@@ -99,6 +102,8 @@ export const syncCurrentMatches = async (req, res) => {
 
 export const syncLiveMatches = async (req, res) => {
   try {
+    if (sharedHub() && !sharedHub().worker)
+      return res.status(409).json({ message: "Use the designated live worker." });
     const result = await getLiveWorker().runOnce();
     return res.status(200).json({ message: "Live sync cycle finished", ...result });
   } catch (error) {

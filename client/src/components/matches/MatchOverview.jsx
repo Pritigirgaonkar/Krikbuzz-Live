@@ -111,6 +111,11 @@ export default function MatchOverview({ match, play, select, tab }) {
   return <div className="md-grid">
     <div className="md-stack">
       {!upcoming && <Play match={match} play={play} balls={balls} />}
+      {!upcoming && Object.values(match.summaries ?? {}).map(summary =>
+        <Panel key={summary.inningsNumber} icon={Table2}
+          title={`Innings ${summary.inningsNumber} · ${summary.source === 'gemini' ? 'AI summary' : 'Local summary (no AI)'}`}>
+          <ul>{summary.highlights.map(line => <li key={line}>{line}</li>)}</ul>
+        </Panel>)}
       <Panel title="Match information" icon={Table2}>
         <dl>{details.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value || 'Unavailable'}</dd></div>)}</dl>
       </Panel>

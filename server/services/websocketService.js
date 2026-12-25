@@ -9,6 +9,35 @@ import jwt from "jsonwebtoken";
 
 let io;
 
+export function publishSummary(matchId, summary) {
+  io?.to("match:" + matchId).emit("inningsSummary", { matchId: String(matchId), summary });
+  io?.hub?.send("summary", { matchId, summary });
+}
+
+// Remote events only enter local delivery. Never rerun writes, moderation or AI.
+export function receiveHub(kind, data) {
+  const { matchId, event, payload } = data;
+  switch (kind) {
+    case "commit": return deliverCommit(matchId, data);
+    case "room": return io.to("match:" + matchId).emit(event, payload);
+    case "summary": return io.to("match:" + matchId).emit("inningsSummary", data);
+    case "commentary": return deliverLine(matchId, payload);
+    case "feed":
+      io.remoteFeed = { status: data, at: Date.now() };
+      io.nativeFeed.notifyHome();
+  }
+}
+
+export function liveStatus(worker) {
+  const remote = io?.remoteFeed;
+  const local = worker.status();
+  if (local.state !== "disabled" || !remote) return local;
+  return Date.now() - remote.at < 2 * Number(process.env.LIVE_POLL_INTERVAL_MS || 60000) + 10000
+    ? remote.status : { ...remote.status, state: "stale", activeIds: [] };
+}
+
+export const sharedHub = () => io?.hub;
+
 export const initializeSocket = (httpServer) => {
   io = new Server(httpServer, {
     destroyUpgrade: false,
@@ -72,7 +101,7 @@ export const initializeSocket = (httpServer) => {
       }
       const matchId = id.toLowerCase();
       const room = "match:" + matchId;
-      const state = { cursor: since, pending: legacy ? null : [] };
+      const state = { cursor: since, legacy, pending: legacy ? null : [] };
       subscriptions.set(matchId, state);
       socket.join(room);
       try {
@@ -131,22 +160,28 @@ export const getIO = () => {
 // Send an event to users watching a particular match
 export const emitToMatch = (matchId, eventName, data) => {
   getIO().to(`match:${matchId}`).emit(eventName, data);
+  io.hub?.send("room", { matchId, event: eventName, payload: data });
   if (eventName === "ballUpdate") scheduleLines(matchId, data.balls ?? [data]);
 }
 
 function scheduleLines(matchId, balls, isDemo) {
   const id = String(matchId);
-  const namespace = io.of("/");
   for (const ball of balls) {
     queueCommentary(id, ball, payload => {
-      for (const sid of namespace.adapter.rooms.get("match:" + id) ?? []) {
-        const socket = namespace.sockets.get(sid);
-        const state = socket?.data.matches?.get(id);
-        if (state) deliver(socket, state, "ballCommentary", payload);
-      }
+      deliverLine(id, payload);
+      io.hub?.send("commentary", { matchId: id, payload });
     }, isDemo);
   }
 };
+
+function deliverLine(id, payload) {
+  const namespace = io.of("/");
+  for (const sid of namespace.adapter.rooms.get("match:" + id) ?? []) {
+    const socket = namespace.sockets.get(sid);
+    const state = socket?.data.matches?.get(id);
+    if (state) deliver(socket, state, "ballCommentary", payload);
+  }
+}
 
 function deliver(socket, state, event, payload) {
   if (state.pending) {
@@ -164,8 +199,48 @@ function deliver(socket, state, event, payload) {
 }
 
 // Per-socket cursors suppress overlap between a committed batch and a replay query.
-export function publishCommit(matchId, { inserted, corrected, score, transition, finished, settlements, isDemo }) {
+export function publishCommit(matchId, commit) {
   if (!io) return;
+  deliverCommit(matchId, commit);
+  io.hub?.send("commit", { ...commit, matchId: String(matchId) });
+  scheduleLines(matchId, commit.inserted, commit.isDemo);
+  scheduleLines(matchId, commit.corrected, commit.isDemo);
+}
+
+// If publishers notify out of commit order, fill the gap once for both transports.
+const recovering = new Map();
+function deliverCommit(matchId, commit) {
+  const id = String(matchId);
+  if (!io.hub) return fanOut(id, commit);
+  const pending = recovering.get(id);
+  if (pending) return pending.push(commit);
+  const first = commit.inserted[0]?.seq;
+  if (!first) return fanOut(id, commit);
+  let cursor = io.nativeFeed.minCursor(id);
+  const ns = io.of("/");
+  for (const sid of ns.adapter.rooms.get("match:" + id) ?? []) {
+    const state = ns.sockets.get(sid)?.data.matches?.get(id);
+    if (state && !state.pending && (!state.legacy || state.cursor))
+      cursor = Math.min(cursor, state.cursor);
+  }
+  if (first <= cursor + 1) return fanOut(id, commit);
+  const queue = [];
+  recovering.set(id, queue);
+  replayBalls(id, cursor, first - cursor - 1).then(rows => {
+    const missing = rows.filter(b => b.seq < first);
+    fanOut(id, { ...commit, inserted: [...missing, ...commit.inserted] });
+  }).catch(() => {
+    // Reconnect from the last cursor instead of advancing past an unread gap.
+    io.nativeFeed.resetRoom(id);
+    for (const sid of ns.adapter.rooms.get("match:" + id) ?? []) ns.sockets.get(sid)?.conn.close();
+    publishSettlements(id, commit.settlements);
+  }).finally(() => {
+    recovering.delete(id);
+    for (const next of queue) deliverCommit(id, next);
+  });
+}
+
+function fanOut(matchId, { inserted, corrected, score, transition, finished, settlements }) {
   const id = String(matchId);
   io.nativeFeed.publish(id, inserted, corrected);
   const namespace = io.of("/");
@@ -181,8 +256,6 @@ export function publishCommit(matchId, { inserted, corrected, score, transition,
     if (finished) send("matchCompleted", score);
   }
   publishSettlements(matchId, settlements);
-  scheduleLines(id, inserted, isDemo);
-  scheduleLines(id, corrected, isDemo);
 }
 
 // Call only after the surrounding transaction commits. Never send private picks to a match room.

@@ -6,13 +6,17 @@ import { discoverLive, fetchMatchDeliveries } from "./cricketApiService.js";
 import { mapFixture, validId, getMatchStatus } from "./fixtureMapper.js";
 import { mapDeliveries, DeliveryError } from "./deliveryMapper.js";
 import { storeDeliveries, SequenceConflict } from "./deliveryStorage.js";
+import { summarizeReal } from "./inningsSummary.js";
 
 const filter = { provider: "sportmonks", isDemo: false };
 const scoreOf = ({ status, currentInnings, innings }) => ({ status, currentInnings, innings });
 
 export async function syncLiveFixture(id, request, signal) {
   const prior = await Match.findOne({ ...filter, providerMatchId: id }).lean();
-  if (prior?.status === "completed") return "completed";
+  if (prior?.status === "completed") {
+    void summarizeReal(prior);
+    return "completed";
+  }
   const matchId = prior?._id ?? new Match()._id;
   const baseline = prior
     ? await Ball.find({ match: matchId }).select("_id updatedAt").sort({ seq: 1 }).lean()
@@ -68,6 +72,7 @@ export async function syncLiveFixture(id, request, signal) {
     signal.throwIfAborted();
     await storeDeliveries(matchId, rows, baseline, saveScore);
   }
+  void summarizeReal({ ...data, _id: matchId, summaries: prior?.summaries });
   return status;
 }
 

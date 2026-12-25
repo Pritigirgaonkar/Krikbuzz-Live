@@ -44,8 +44,8 @@ export function nativeChannel({ url, receive, opened, status, Socket = WebSocket
 }
 
 export const matchUpdates = ['feedUpdate', 'joinedMatch', 'ballUpdate', 'ballCorrection',
-  'scoreUpdate', 'inningsUpdate', 'matchCompleted']
-const roomEvents = ['scoreUpdate', 'inningsUpdate', 'matchCompleted', 'ballCorrection',
+  'scoreUpdate', 'inningsUpdate', 'matchCompleted', 'inningsSummary']
+const roomEvents = ['scoreUpdate', 'inningsUpdate', 'matchCompleted', 'inningsSummary', 'ballCorrection',
   'ballUpdate', 'ballCommentary', 'newChatMessage', 'leaderboardUpdate', 'joinedMatch']
 const personal = ['predictionSettled', 'userPointsUpdated']
 const globalEvent = 'globalLeaderboardUpdate'

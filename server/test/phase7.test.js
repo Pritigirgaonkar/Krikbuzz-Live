@@ -17,6 +17,7 @@ import User from "../models/User.js";
 import Chat from "../models/Chat.js";
 import { gemini } from "../services/aiService.js";
 import { replayCommentary } from "../services/commentaryService.js";
+import { summarizeReal } from "../services/inningsSummary.js";
 import { initializeSocket, publishCommit } from "../services/websocketService.js";
 import { generateDelivery, startDemo, startMatchSimulation, stopSimulations } from "../services/simulationService.js";
 import { demoFilter } from "../services/demo.js";
@@ -129,6 +130,53 @@ async function until(ok) {
     await wait(5);
   }
 }
+
+test("G2 demo saves three local highlights per innings and clears them next cycle", timeout, async t => {
+  const { match, step, io } = await fixture(t);
+  const events = [];
+  t.mock.method(io, "to", () => ({ emit: (event, data) => events.push([event, data]) }));
+  await step(.01);
+  for (let i = 0; i < 10; i++) await step(.1);
+  await step(.6);
+  const summaries = match.toJSON().summaries;
+  assert.equal(summaries[1].highlights.length, 3);
+  assert.equal(summaries[2].source, "local");
+  assert.equal(events.filter(([event]) => event === "inningsSummary").length, 2);
+  assert.equal(gemini.choose.mock.callCount(), 0);
+  await step(.1);
+  assert.equal(match.summaries, undefined);
+});
+
+test("G2 real innings claim survives duplicate events and restart, with offline fallback", async t => {
+  const row = { inningsNumber: 1, battingTeam: "India", score: { runs: 191, wickets: 8, legalBalls: 120 } };
+  const match = { _id: oid(), status: "live", innings: [row], currentInnings: 1 };
+  const stored = {};
+  t.mock.method(Match, "updateOne", async (filter, update) => {
+    const [path, summary] = Object.entries(update.$set)[0];
+    const condition = filter[path + ".fingerprint"];
+    const key = summary.inningsNumber;
+    if (condition.$ne && stored[key]?.fingerprint === condition.$ne) return { modifiedCount: 0 };
+    stored[key] = summary;
+    return { modifiedCount: 1 };
+  });
+  const choose = t.mock.method(gemini, "choose", async (_, input, choices) => choices[1]);
+  await summarizeReal(match);
+  assert.deepEqual(stored, {});
+  match.providerStatus = "Innings Break";
+  await Promise.all([summarizeReal(match), summarizeReal(match)]);
+  await summarizeReal({ ...match, summaries: structuredClone(stored) });
+  assert.equal(choose.mock.callCount(), 1);
+  assert.equal(stored[1].source, "gemini");
+  assert.equal(stored[1].highlights.length, 3);
+  assert.match(stored[1].highlights[0], /191\/8/);
+  choose.mock.mockImplementation(async () => { throw Error("offline"); });
+  match.innings.push({ inningsNumber: 2, battingTeam: "Sri Lanka",
+    score: { runs: 161, wickets: 7, legalBalls: 120 } });
+  await summarizeReal({ ...match, currentInnings: 2, status: "completed", providerStatus: "Finished" });
+  assert.equal(stored[2].source, "local");
+  assert.equal(stored[2].highlights.length, 3);
+  assert.match(stored[2].highlights[0], /161/);
+});
 
 test("demo commentary uses local wording without Gemini", timeout, async t => {
   const { step, id } = await fixture(t);

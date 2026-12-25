@@ -4,13 +4,15 @@ import Match from "../models/Match.js";
 import Ball from "../models/Ball.js";
 import { lockMatch, SequenceConflict } from "./deliveryStorage.js";
 import { settlePredictions } from "./predictionScoringService.js";
-import { publishCommit } from "./websocketService.js";
+import { publishCommit, publishSummary, sharedHub } from "./websocketService.js";
+import { localSummary } from "./inningsSummary.js";
 import { publicBall } from "./ballReplay.js";
 import { cycleBalls, demoFilter, findMatch, overs } from "./demo.js";
 
 const active = new Map();
 const owner = randomUUID();
-export const designated = () => process.env.NODE_ENV !== "production" || process.env.DEMO_WORKER === "true";
+export const designated = () => (!sharedHub() || sharedHub().worker) &&
+  (process.env.NODE_ENV !== "production" || process.env.DEMO_WORKER === "true");
 class LeaseBusy extends Error {}
 let closing = false;
 const period = 3000;
@@ -45,6 +47,7 @@ export async function generateDelivery(matchId, random) {
       match.demoStart = seq;
       match.currentInnings = 1;
       match.innings = [];
+      match.summaries = undefined;
     }
     match.status = "live";
     const innings = match.currentInnings;
@@ -81,13 +84,16 @@ export async function generateDelivery(matchId, random) {
         match.innings.push({ inningsNumber: 2, battingTeam: match.teamB.name });
     }
     if (finished) match.status = "completed";
+    const summary = (transition || finished) && localSummary(match.innings.find(i => i.inningsNumber === innings));
+    if (summary) match.set("summaries." + innings, summary);
     await match.save({ session });
     const settlements = await settlePredictions(match, session);
-    return { inserted, corrected: [], transition, finished, settlements,
+    return { inserted, corrected: [], transition, finished, settlements, summary,
       score: { currentInnings: match.currentInnings, innings: match.innings,
         status: match.status, demoCycle: match.demoCycle ?? 0 } };
   });
   publishCommit(matchId, { ...commit, isDemo: true });
+  if (commit.summary) publishSummary(matchId, commit.summary);
   return commit;
 }
 

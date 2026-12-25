@@ -86,6 +86,14 @@ export function attachNative(server) {
   }
   server.once("close", close);
   return {
+    minCursor(key) {
+      let cursor = Infinity;
+      for (const ws of rooms.get(key) ?? []) if (!ws.pending) cursor = Math.min(cursor, ws.cursor);
+      return cursor;
+    },
+    resetRoom(key) {
+      for (const ws of rooms.get(key) ?? []) ws.terminate();
+    },
     notifyHome() {
       for (const ws of wss.clients) {
         if (!ws.home || ws.readyState !== WebSocket.OPEN) continue;

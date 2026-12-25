@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import Match from "../models/Match.js";
 import Chat from "../models/Chat.js";
 import { moderateChatMessage } from "../services/chatModerationService.js";
-import { emitToMatch } from "../services/websocketService.js";
+import { emitToMatch, sharedHub } from "../services/websocketService.js";
 
 // Reserve before awaiting moderation so parallel requests cannot share a slot.
 const attempts = new Map();
@@ -71,7 +71,10 @@ export const sendChatMessage = async (req, res) => {
     const match = await findChatMatch(id, res);
     if (!match) return;
 
-    if (!reserve(String(req.user._id)) || await Chat.countDocuments({
+    const userId = String(req.user._id);
+    const hub = sharedHub();
+    const allowed = hub ? await hub.reserveChat(userId) : reserve(userId);
+    if (!allowed || await Chat.countDocuments({
       user: req.user._id,
       moderationStatus: "approved",
       createdAt: { $gt: new Date(Date.now() - 10000) }
