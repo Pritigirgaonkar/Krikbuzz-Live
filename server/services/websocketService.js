@@ -134,7 +134,7 @@ export const emitToMatch = (matchId, eventName, data) => {
   if (eventName === "ballUpdate") scheduleLines(matchId, data.balls ?? [data]);
 }
 
-function scheduleLines(matchId, balls) {
+function scheduleLines(matchId, balls, isDemo) {
   const id = String(matchId);
   const namespace = io.of("/");
   for (const ball of balls) {
@@ -144,7 +144,7 @@ function scheduleLines(matchId, balls) {
         const state = socket?.data.matches?.get(id);
         if (state) deliver(socket, state, "ballCommentary", payload);
       }
-    });
+    }, isDemo);
   }
 };
 
@@ -164,7 +164,7 @@ function deliver(socket, state, event, payload) {
 }
 
 // Per-socket cursors suppress overlap between a committed batch and a replay query.
-export function publishCommit(matchId, { inserted, corrected, score, transition, finished, settlements }) {
+export function publishCommit(matchId, { inserted, corrected, score, transition, finished, settlements, isDemo }) {
   if (!io) return;
   const id = String(matchId);
   io.nativeFeed.publish(id, inserted, corrected);
@@ -181,8 +181,8 @@ export function publishCommit(matchId, { inserted, corrected, score, transition,
     if (finished) send("matchCompleted", score);
   }
   publishSettlements(matchId, settlements);
-  scheduleLines(id, inserted);
-  scheduleLines(id, corrected);
+  scheduleLines(id, inserted, isDemo);
+  scheduleLines(id, corrected, isDemo);
 }
 
 // Call only after the surrounding transaction commits. Never send private picks to a match room.

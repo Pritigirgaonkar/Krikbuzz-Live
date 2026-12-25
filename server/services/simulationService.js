@@ -13,7 +13,7 @@ const owner = randomUUID();
 export const designated = () => process.env.NODE_ENV !== "production" || process.env.DEMO_WORKER === "true";
 class LeaseBusy extends Error {}
 let closing = false;
-const period = 2000;
+const period = 3000;
 
 export function outcome(random = Math.random) {
   const roll = random();
@@ -87,7 +87,7 @@ export async function generateDelivery(matchId, random) {
       score: { currentInnings: match.currentInnings, innings: match.innings,
         status: match.status, demoCycle: match.demoCycle ?? 0 } };
   });
-  publishCommit(matchId, commit);
+  publishCommit(matchId, { ...commit, isDemo: true });
   return commit;
 }
 

@@ -37,7 +37,7 @@ function drain() {
   }
 }
 
-export function queueCommentary(match, ball, publish) {
+export function queueCommentary(match, ball, publish, isDemo = false) {
   if (!Number.isSafeInteger(ball.seq) || !Number.isSafeInteger(ball.runs) || ball.runs < 0) return;
   const id = key(match, ball);
   const version = signature(ball);
@@ -53,7 +53,7 @@ export function queueCommentary(match, ball, publish) {
     entry.line = line;
     publish({ matchId: String(match), seq: ball.seq, commentary: line });
   };
-  if (queue.length >= 250) {
+  if (isDemo || queue.length >= 250) {
     setImmediate(() => finish(lines[0]));
     return;
   }

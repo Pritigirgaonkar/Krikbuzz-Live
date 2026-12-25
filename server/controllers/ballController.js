@@ -99,7 +99,7 @@ export const createBall = async (req, res) => {
     });
 
     publishCommit(match._id, { inserted: balls.map(publicBall).sort((a, b) => a.seq - b.seq),
-      corrected: [], settlements });
+      corrected: [], settlements, isDemo: true });
     return res.status(201).json({
       message: "Balls saved successfully",
       totalInserted: balls.length,

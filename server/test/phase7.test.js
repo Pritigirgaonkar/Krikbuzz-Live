@@ -16,6 +16,7 @@ import Prediction from "../models/Prediction.js";
 import User from "../models/User.js";
 import Chat from "../models/Chat.js";
 import { gemini } from "../services/aiService.js";
+import { replayCommentary } from "../services/commentaryService.js";
 import { initializeSocket, publishCommit } from "../services/websocketService.js";
 import { generateDelivery, startDemo, startMatchSimulation, stopSimulations } from "../services/simulationService.js";
 import { demoFilter } from "../services/demo.js";
@@ -128,6 +129,14 @@ async function until(ok) {
     await wait(5);
   }
 }
+
+test("demo commentary uses local wording without Gemini", timeout, async t => {
+  const { step, id } = await fixture(t);
+  const { inserted: [ball] } = await step(.1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(gemini.choose.mock.callCount(), 0);
+  assert.match(replayCommentary(id, ball), /wicket/);
+});
 
 test("T20 extras, overs, wickets, chase, two loops, restart cursor and cycle-scoped picks", timeout, async t => {
   const { match, rows, step, picks, api, id } = await fixture(t);
@@ -322,7 +331,8 @@ test("admin starts one timer, scheduled loop and graceful shutdown drain in-flig
     assert.equal(rows.length, 1);
     match.status = "completed";
     await until(() => rows.length === 2);
-    assert.ok(performance.now() - start < 3000);
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed >= 2900 && elapsed < 4000);
     assert.equal(match.demoCycle, 2);
     const client = native();
     await until(() => client.received.length === 2);
@@ -334,6 +344,7 @@ test("admin starts one timer, scheduled loop and graceful shutdown drain in-flig
     await stopping;
     assert.equal(rows.length, 3);
     await until(() => client.received.length === 3);
+    assert.equal(gemini.choose.mock.callCount(), 0);
     assert.equal(await startDemo(), false);
     io.nativeFeed.close();
     await until(() => client.readyState === WebSocket.CLOSED);

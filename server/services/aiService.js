@@ -6,8 +6,13 @@ export const gemini = {
   async choose(systemInstruction, input, choices) {
     const now = Date.now();
     while (requests.length && requests[0] <= now - 60000) requests.shift();
-    if (process.env.GEMINI_ENABLED !== "true" || !process.env.GEMINI_API_KEY ||
-        requests.length >= 30 || active >= 6) throw new Error("Gemini unavailable");
+    if (process.env.GEMINI_ENABLED !== "true" || !process.env.GEMINI_API_KEY)
+      throw new Error("Gemini unavailable");
+    if (requests.length >= 15 || active >= 6) {
+      console.warn("Gemini local rate limit", requests.length >= 15 ? "minute" : "concurrency");
+      throw new Error("Gemini unavailable");
+    }
+    const signal = AbortSignal.timeout(5000);
     requests.push(now);
     active++;
     try {
@@ -16,17 +21,28 @@ export const gemini = {
         model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
         contents: JSON.stringify(input),
         config: {
-          systemInstruction, temperature: 0, abortSignal: AbortSignal.timeout(5000),
+          systemInstruction, temperature: 0, abortSignal: signal,
+          httpOptions: { retryOptions: { attempts: 1 } },
           responseMimeType: "application/json",
           responseJsonSchema: { type: "string", enum: choices }
         }
       });
-      const value = JSON.parse(response.text);
-      if (!choices.includes(value)) throw new Error("Invalid Gemini response");
-      return value;
+      try {
+        const value = JSON.parse(response.text);
+        if (choices.includes(value)) return value;
+      } catch { /* Missing or malformed JSON is never a valid choice. */ }
+      console.warn("Gemini invalid response");
+    } catch (error) {
+      if (signal.aborted || error?.name === "TimeoutError" || error?.name === "AbortError")
+        console.warn("Gemini timeout");
+      else if (Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599)
+        console.warn("Gemini provider HTTP error", error.status);
+      else console.warn("Gemini request failed");
+      throw new Error("Gemini unavailable");
     } finally {
       active--;
     }
+    throw new Error("Invalid Gemini response");
   }
 };
 
