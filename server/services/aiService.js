@@ -49,6 +49,51 @@ const requestsByTopic = [
   ["score", /^(?:current |live |match )?(?:scores?|scorecard|score update|runs|how many runs(?: were scored)?)$/]
 ];
 
+const resultQuestion = /^(?:(?:who|which team) (?:won|has won|is the winner|was the winner)|(?:match )?(?:winner|result)|winning margin|margin of (?:victory|win))(?: (?:of |in |for )?(?:the |this )?(?:match|game))?$/;
+const marginQuestion = /^(?:by (?:what margin|how much|how many runs|how many wickets) did (?:they|the winning team) win|how (?:much|many (?:runs|wickets)) did (?:they|the winning team) win by)$/;
+const differenceQuestion = /^(?:(?:run|score)[ -]difference|difference in (?:runs|scores)|difference|how many runs (?:separated (?:the )?(?:two )?teams|(?:was|were) (?:the )?difference))$/;
+
+function matchResult(q, match) {
+  const { innings, matchType, providerStatus, title, seriesName } = match;
+  if (match.status !== "completed" || match.providerLive ||
+      !/^(?:t20i?|odi|one day international|list a)$/i.test(matchType?.trim() ?? "") ||
+      !/^(?:finished|completed?|tied?)?$/i.test(providerStatus?.trim() ?? "") ||
+      /\b(?:d[. /-]*l[. /-]*s?|duckworth|revised target|super over|bowl[ -]?out|abandoned|cancelled|no result)\b/i.test(`${title} ${seriesName}`) ||
+      !Array.isArray(innings) || innings.length !== 2) return unavailable;
+
+  const first = innings.find(i => i?.inningsNumber === 1);
+  const second = innings.find(i => i?.inningsNumber === 2);
+  for (const row of [first, second]) {
+    const { runs, wickets, legalBalls } = row?.score ?? {};
+    if (!row?.battingTeam?.trim() || ![runs, wickets, legalBalls].every(count) ||
+        wickets > 10 || !legalBalls) return unavailable;
+  }
+  const a = first.battingTeam.trim().toLowerCase();
+  const b = second.battingTeam.trim().toLowerCase();
+  const teams = [match.teamA, match.teamB].map(team => team?.name?.trim().toLowerCase());
+  if (a === b || ((match.teamA || match.teamB) && (!teams.includes(a) || !teams.includes(b))))
+    return unavailable;
+
+  const gap = first.score.runs - second.score.runs;
+  if ((gap && /^tie/i.test(providerStatus)) || (gap < 0 && second.score.wickets === 10))
+    return unavailable;
+  const runs = Math.abs(gap) + (Math.abs(gap) === 1 ? " run" : " runs");
+  const comparison = q.replace(/ between (?:the )?(?:(?:two|both) )?(?:scores|teams|innings|teams' scores)$/, "")
+    .replace(` between ${a} and ${b}`, "").replace(` between ${b} and ${a}`, "");
+  if (q !== "difference" && differenceQuestion.test(comparison))
+    return `The run difference was ${runs}.`;
+
+  const winner = gap > 0 ? first : second;
+  const name = winner.battingTeam.trim().toLowerCase();
+  const generic = q.replace("win the match", "win").replace(`did ${name} win`, "did they win");
+  const result = q.replace(/ and by (?:how much|what margin|how many runs|how many wickets)$/, "");
+  if (!resultQuestion.test(result) && !marginQuestion.test(generic)) return unavailable;
+  if (!gap) return "The match was tied.";
+  const left = 10 - second.score.wickets;
+  const margin = gap > 0 ? runs : left + (left === 1 ? " wicket" : " wickets");
+  return `${winner.battingTeam.trim()} won by ${margin}.`;
+}
+
 export async function askCricketQuestion(question, match, balls) {
   let q = question.toLowerCase().trim().replace(/[?.!]+$/, "").replace(/\s+/g, " ")
     .replace(/^(?:what(?:'s| is| are| was)|show(?: me)?|give me|tell me) (?:the )?/, "");
@@ -60,7 +105,8 @@ export async function askCricketQuestion(question, match, balls) {
   const team = q.match(/^how many runs (?:has|have|did) (.+) score(?:d)?$/)?.[1];
   if (team) q = "score";
   const topic = requestsByTopic.find(([, pattern]) => pattern.test(q))?.[0];
-  if (!topic || match.status === "upcoming") return unavailable;
+  if (match.status === "upcoming") return unavailable;
+  if (!topic) return scope ? unavailable : matchResult(q, match);
   const innings = (match.innings ?? []).filter(i =>
     (!number || i.inningsNumber === number) && (!team || i.battingTeam?.trim().toLowerCase() === team));
   const lines = [];
