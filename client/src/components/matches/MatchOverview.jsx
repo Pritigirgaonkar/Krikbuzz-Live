@@ -86,8 +86,8 @@ export default function MatchOverview({ match, play, select, tab }) {
   const upcoming = match.status === 'upcoming'
   const eligibility = predictionStatus(match, play, user, balls)
   const pending = <p>Match has not started yet</p>
-  if (tab === 'Scorecard') return <Scorecard key={match.demoStart} match={match} balls={balls} select={select} />
-  if (tab === 'Ball-by-Ball Commentary') return <BallByBall key={match.demoStart} match={match} balls={balls} select={select} />
+  if (tab === 'Scorecard') return <Scorecard key={match.demoStart} match={match} balls={balls} select={select} verified={play.verified} />
+  if (tab === 'Ball-by-Ball Commentary') return <BallByBall key={match.demoStart} match={match} balls={balls} select={select} verified={play.verified} />
   if (tab === 'Predictions') return <MatchPredictions match={match} play={play} balls={balls} select={select} />
   if (tab === 'Fan Chat' || tab === 'Ask AI') return <MatchConversation key={tab + user?.id}
     match={match} select={select} ai={tab === 'Ask AI'} messages={messages} user={user}

@@ -22,7 +22,8 @@ export function Navbar() {
   const location = useLocation()
   const active = location.hash.slice(1) || 'home'
   useEffect(() => {
-    const target = document.getElementById(location.hash.slice(1))
+    const id = location.hash.slice(1)
+    const target = id && document.getElementById(id)
     if (target) target.scrollIntoView()
     else window.scrollTo(0, 0)
   }, [location])

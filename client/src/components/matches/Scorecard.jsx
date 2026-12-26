@@ -64,7 +64,7 @@ function Breakdown({ card, score, demo }) {
   </>
 }
 
-export default function Scorecard({ match, balls, select }) {
+export default function Scorecard({ match, balls, select, verified }) {
   const innings = [...(match.innings || [])].sort((a, b) => a.inningsNumber - b.inningsNumber)
   const [number, setNumber] = useState(null)
   const selected = innings.find(i => i.inningsNumber === (number ?? match.currentInnings)) || innings[0]
@@ -73,7 +73,7 @@ export default function Scorecard({ match, balls, select }) {
     <div className="sc-heading">
       <h2>Scorecard</h2>
       {match.isDemo && <span className="demo-tag">Demo</span>}
-      {match.status === 'live' && <span className="badge snapshot">Snapshot</span>}
+      {match.status === 'live' && !verified && <span className="badge snapshot">Snapshot</span>}
       <button type="button" className="text-link" onClick={() => select('Overview')}><ArrowLeft size={16} />Back to Overview</button>
     </div>
     {match.status === 'upcoming' ? <p className="notice">Scorecard will be available once the match starts.</p>

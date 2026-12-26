@@ -6,7 +6,7 @@ import { MatchSide } from '../components/matches/DashboardCard'
 import MatchOverview from '../components/matches/MatchOverview'
 import { watchMatches } from '../services/live'
 import { useRooms } from '../hooks/useRealtime'
-import { useFeed } from '../hooks/useMatches'
+import { useDemoLive, useFeed } from '../hooks/useMatches'
 import { loadMatch } from '../services/matchService'
 import { competition, fixtureDate, formatType, ordered, venueName } from '../utils/match'
 import './details.css'
@@ -55,7 +55,8 @@ function MatchCentre({ match, liveFeed }) {
   const [tab, setTab] = useState(({ '#predictions': 'Predictions', '#chat': 'Fan Chat', '#ask': 'Ask AI', '#leaderboard': 'Match Leaderboard' })[hash] || 'Overview')
   const upcoming = match.status === 'upcoming'
   const active = match.status === 'live'
-  const verified = !match.isDemo && liveFeed?.state === 'ready' && liveFeed.activeIds?.includes(match.providerMatchId)
+  const demoLive = useDemoLive(match)
+  const verified = match.isDemo ? demoLive : liveFeed?.state === 'ready' && liveFeed.activeIds?.includes(match.providerMatchId)
     && ordered([match], 'live').length > 0
   const status = active && !verified ? 'snapshot' : match.status
   const inning = !upcoming && match.innings?.find(i => i.inningsNumber === match.currentInnings)
@@ -75,7 +76,7 @@ function MatchCentre({ match, liveFeed }) {
     button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   return <>
-    <Scoreboard match={match} status={status} play={play} paused={liveFeed?.state === 'disabled'} />
+    <Scoreboard match={match} status={status} play={play} paused={!match.isDemo && liveFeed?.state === 'disabled'} />
     <nav className="md-tabs" aria-label="Match sections">
       {tabs.map(([name, Icon]) => <button key={name} type="button" id={'match-tab-' + name.replaceAll(' ', '-')}
         aria-pressed={tab === name} onClick={() => select(name)}><Icon size={16} />{name}</button>)}

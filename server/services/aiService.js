@@ -112,6 +112,12 @@ function matchResult(q, match) {
   return `${winner.battingTeam.trim()} won by ${margin}.`;
 }
 
+// Match cards and Ask AI use the same local result checks, without a model call.
+export function completedResult(match) {
+  const result = matchResult("winner", match);
+  return result === unavailable ? undefined : result;
+}
+
 export async function askCricketQuestion(question, match, balls) {
   let q = question.toLowerCase().trim().replace(/[?.!]+$/, "").replace(/\s+/g, " ")
     .replace(/^(?:what(?:'s| is| are| was)|show(?: me)?|give me|tell me) (?:the )?/, "");

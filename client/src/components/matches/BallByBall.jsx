@@ -57,7 +57,7 @@ function History({ events }) {
   </>
 }
 
-export default function BallByBall({ match, balls, select }) {
+export default function BallByBall({ match, balls, select, verified }) {
   const [choice, setChoice] = useState(null)
   const updated = fixtureDate(match.updatedAt)
   const { events, incomplete } = timeline(balls.data)
@@ -90,7 +90,7 @@ export default function BallByBall({ match, balls, select }) {
         </div>
         <div className="bb-update">
           {updated && <time dateTime={match.updatedAt}><Clock3 size={14} />Last updated {updated.date} · {updated.time}</time>}
-          {match.status === 'live' && <span>Snapshot · Live updates paused</span>}
+          {match.status === 'live' && !verified && <span>Snapshot · Live updates paused</span>}
         </div>
       </div>
       {balls.gap && <p>Some deliveries are missing. Checking for updates.</p>}

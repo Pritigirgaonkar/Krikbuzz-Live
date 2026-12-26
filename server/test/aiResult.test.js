@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askCricketQuestion, gemini } from "../services/aiService.js";
+import { askCricketQuestion, completedResult, gemini } from "../services/aiService.js";
 
 const first = { inningsNumber: 1, battingTeam: "India",
   score: { runs: 191, wickets: 8, legalBalls: 120 } };
@@ -26,6 +26,11 @@ test("finished Sportmonks match with a stale live flag", async () => {
   };
   const winner = fields => askCricketQuestion("Who won this match?", { ...match, ...fields }, []);
   assert.equal(await winner(), "India won by 30 runs.");
+  assert.equal(completedResult(match), "India won by 30 runs.");
+  assert.equal(completedResult({ ...match, title: "Rain (DLS)" }), undefined);
+  assert.equal(completedResult({ ...match, providerStatus: "Abandoned" }), undefined);
+  assert.equal(completedResult({ ...match, innings: [first] }), undefined);
+  assert.equal(completedResult({ ...match, innings: [first, chase(191)] }), "The match was tied.");
   for (const providerStatus of ["", "Live", "Abandoned", "DLS", "No Result"])
     assert.match(await winner({ providerStatus }), /not available/);
   assert.match(await winner({ status: "live" }), /not available/);

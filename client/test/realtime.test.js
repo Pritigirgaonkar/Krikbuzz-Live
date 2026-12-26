@@ -37,6 +37,19 @@ test('contiguous cursor, gap recovery, correction, duplicate replay and demo rol
   assert.deepEqual(next.data(), [])
 })
 
+test('early commentary waits for its sequence without advancing the demo cursor', () => {
+  const stream = deliveryStream(10, 'demo')
+  stream.comment({ seq: 10, commentary: 'Previous cycle' })
+  stream.comment({ seq: 12, commentary: 'Four' })
+  assert.equal(stream.cursor, 10)
+  assert.equal(stream.gap, true)
+  stream.merge([{ seq: 12, runs: 4 }])
+  assert.deepEqual(stream.data(), [])
+  stream.merge([{ seq: 11 }, { seq: 12 }])
+  assert.equal(stream.gap, false)
+  assert.deepEqual(stream.data(), [{ seq: 11 }, { seq: 12, runs: 4, commentary: 'Four' }])
+})
+
 test('WSS reconnect reads latest cursor and cancels backoff on cleanup', t => {
   assert.equal(urls.ws, 'wss://example.test/site/ws')
   assert.equal(urls.path, '/site/socket.io')

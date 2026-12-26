@@ -1,6 +1,7 @@
 import { findMatch } from "../services/demo.js";
 import { getLiveWorker } from "../services/liveSyncService.js";
 import { liveStatus } from "../services/websocketService.js";
+import { completedResult } from "../services/aiService.js";
 
 import Match from "../models/Match.js";
 
@@ -36,6 +37,7 @@ export const getMatches = async (req, res) => {
     }
     const publicMatches = matches.map(m => {
       const { demoOwner, demoLeaseUntil, ...fields } = m.toJSON();
+      if (fields.status === "completed" && !fields.result) fields.result = completedResult(fields);
       return { ...fields, id: String(m._id) === String(demo?._id) ? "demo" : String(m._id) };
     });
     return res.status(200).json({

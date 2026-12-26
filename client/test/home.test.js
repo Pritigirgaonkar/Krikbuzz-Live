@@ -86,6 +86,13 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   page.setDefaultTimeout(15000)
   page.setDefaultNavigationTimeout(35000)
   const errors = []
+  await page.addInitScript(() => {
+    const lookup = document.getElementById.bind(document)
+    document.getElementById = id => {
+      if (id === '') throw Error('Empty element ID')
+      return lookup(id)
+    }
+  })
   page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
   page.on('requestfailed', req => {
     if (req.failure()?.errorText !== 'net::ERR_ABORTED')
@@ -278,6 +285,7 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   rows[0].providerStatus = 'Finished'
   emit('matchCompleted')
   await see('.md-score .completed')
+  await see('.md-score :text("India won by 17 runs.")')
   Object.assign(rows[0], { status: 'live', providerStatus: '1st Innings', currentInnings: 1 })
   rows[0].innings[0].score.runs = 154
   await page.route('**/api/matches/*/chat', route => route.fulfill({ json: { messages: [
@@ -311,6 +319,22 @@ test('home + Express routes with isolated storage, viewport, navigation, loading
   await click('header .logo')
   await click('.arena a[href="/matches/demo"]')
   await see('.md-score .demo-tag')
+  await see('.md-score .snapshot')
+  await see('.md-delivery')
+  demo.updatedAt = new Date()
+  demo.innings[0].score.runs = 158
+  native.notifyHome()
+  await see('.md-score .live')
+  await see('.md-score :text("158/2")')
+  await click('#match-tab-Scorecard')
+  assert.equal(await page.locator('.sc .snapshot').count(), 0)
+  await click('#match-tab-Ball-by-Ball-Commentary')
+  await see('.bb-event')
+  assert.equal(await page.locator('.bb-update :text("Live updates paused")').count(), 0)
+  demo.updatedAt = new Date(Date.now() - 60000)
+  native.notifyHome()
+  await see('.md-score .snapshot')
+  await see('.bb-update :text("Live updates paused")')
   await click('.md-back')
   await see('.matches-page')
   await page.goto(url + '/matches/unknown')

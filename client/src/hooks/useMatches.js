@@ -28,7 +28,8 @@ export function useFeed(loader, key, refresh = 0, subscribe) {
       try {
         const data = await loader(key, signal)
         retryDelay = 5000
-        if (!signal.aborted && !queued) setState({ data })
+        // A steady stream of invalidations must not starve a slower score request.
+        if (!signal.aborted && (!queued || subscribe === watchMatches)) setState({ data })
       } catch (error) {
         if (refresh && (error.response?.status >= 500 || ['ERR_NETWORK', 'ECONNABORTED'].includes(error.code))) {
           next = retryDelay
@@ -61,6 +62,19 @@ export function useMatches() {
   return { ...feeds, leaderboard }
 }
 
+// A connected transport alone says nothing about the simulator. Expire the
+// last committed update even if the next refresh fails or no more events arrive.
+export function useDemoLive(match) {
+  const stamp = match?.isDemo && match.status === 'live' ? startTime(match.updatedAt) : NaN
+  const [expired, setExpired] = useState(null)
+  useEffect(() => {
+    if (!Number.isFinite(stamp)) return
+    const timer = setTimeout(() => setExpired(stamp), Math.max(0, stamp + 30000 - Date.now()))
+    return () => clearTimeout(timer)
+  }, [stamp])
+  return Number.isFinite(stamp) && expired !== stamp && stamp > Date.now() - 30000
+}
+
 export function useMatchFeeds() {
   const feed = useFeed(loadMatches, null, 30000, watchMatches)
   const matches = feed.data.matches ?? []
@@ -81,7 +95,8 @@ export function useMatchFeeds() {
     : candidates.filter(m => active.has(m.providerMatchId))
   const stored = matches.find(m => m.id === 'demo')
   useRooms(matches.filter(m => m.id === 'demo' || m.status === 'live' || (m.status === 'upcoming' && startTime(m.matchDate) > now)))
-  const demo = stored?.status === 'live' && !(startTime(stored.updatedAt) > now - 30000)
+  const demoLive = useDemoLive(stored)
+  const demo = stored?.status === 'live' && !demoLive
     ? { ...stored, status: 'snapshot' } : stored
   return {
     live: { ...feed, data: live, notice, lastSuccess: info?.lastSuccess },
