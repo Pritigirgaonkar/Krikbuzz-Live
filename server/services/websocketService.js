@@ -6,6 +6,7 @@ import { replayBalls } from "./ballReplay.js";
 
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
+import { queueWickets } from "./wicketAlerts.js";
 
 let io;
 
@@ -200,6 +201,7 @@ function deliver(socket, state, event, payload) {
 
 // Per-socket cursors suppress overlap between a committed batch and a replay query.
 export function publishCommit(matchId, commit) {
+  queueWickets(matchId, commit);
   if (!io) return;
   deliverCommit(matchId, commit);
   io.hub?.send("commit", { ...commit, matchId: String(matchId) });

@@ -80,6 +80,7 @@ const ballSchema = new mongoose.Schema(
             default: true
         },
 
+        wicketPushClaimed: Boolean,
         isWicket: {
             type: Boolean,
             default: false

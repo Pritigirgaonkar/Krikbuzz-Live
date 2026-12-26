@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, RefreshCw, Send, Sparkles } from 'lucide-react'
+import { ArrowLeft, Mic, RefreshCw, Send, Sparkles, Square, Volume2 } from 'lucide-react'
+import { useMatchVoice } from '../../hooks/useMatchVoice'
 import { Button, FeedState } from '../common/UI'
 import { askMatch, sendChat } from '../../services/matchService'
 import { fixtureDate, matchPath } from '../../utils/match'
@@ -43,6 +44,11 @@ export default function MatchConversation({ match, select, ai, messages, user, o
   const pending = useRef(null)
   const field = useRef(null)
   const allowed = user && (ai || user.role === 'fan')
+  const voice = useMatchVoice(ai && allowed, text, question => {
+    setText(question)
+    if (!limited) setError('')
+    field.current?.focus()
+  })
   const title = ai ? 'Ask AI' : 'Fan Chat'
   useEffect(() => () => pending.current?.abort(), [])
   useEffect(() => {
@@ -54,7 +60,8 @@ export default function MatchConversation({ match, select, ai, messages, user, o
   async function submit(event) {
     event.preventDefault()
     const value = text.trim()
-    if (!allowed || !value || value.length > 500 || limited || pending.current) return
+    if (!allowed || !value || value.length > 500 || limited || pending.current || voice.listening) return
+    if (ai) voice.edit()
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
@@ -82,6 +89,7 @@ export default function MatchConversation({ match, select, ai, messages, user, o
     {allowed ? <form onSubmit={submit}>
       {ai && <div className="suggestions">{suggestions.map(question =>
         <button key={question} type="button" disabled={busy} onClick={() => {
+          voice.edit()
           setText(question)
           if (!limited) setError('')
           field.current.focus()
@@ -89,14 +97,20 @@ export default function MatchConversation({ match, select, ai, messages, user, o
       <textarea ref={field} maxLength={500} rows={3} disabled={busy} value={text}
         aria-label={ai ? 'Match question' : 'Chat message'}
         placeholder={ai ? 'Ask about this match…' : 'Share your thoughts on the match…'}
-        onChange={event => { setText(event.target.value); if (!limited) setError('') }} />
+        onChange={event => { if (ai) voice.edit(); setText(event.target.value); if (!limited) setError('') }} />
       <div className="compose-row">
         <small>{!ai && '5 messages per 10 seconds · '}{text.length}/500</small>
-        <button className="btn primary" disabled={busy || limited || !text.trim() || (!ai && (messages.loading || messages.error))}>
+        {ai && <button type="button" className="text-link voice-control" aria-pressed={voice.listening}
+          disabled={!voice.canListen || busy || text.length >= 500} onClick={voice.toggleMic}>
+          {voice.listening ? <Square size={16} /> : <Mic size={16} />}
+          {voice.listening ? 'Stop listening' : 'Voice input'}
+        </button>}
+        <button className="btn primary" disabled={busy || limited || voice.listening || !text.trim() || (!ai && (messages.loading || messages.error))}>
           {ai ? <Sparkles size={16} /> : <Send size={16} />}
           {busy ? (ai ? 'Asking…' : 'Sending…') : ai ? (error ? 'Retry' : 'Ask AI') : 'Send'}
         </button>
       </div>
+      {ai && <small role="status">{voice.status || (!voice.canListen && 'Voice input unavailable in this browser. You can type your question.')}</small>}
       {error && <p role="alert">{error}</p>}
     </form> : user ? <p>Only fans can send messages.</p> :
       <Button to="/login" state={{ from: matchPath(match) + (ai ? '#ask' : '#chat') }}>
@@ -107,6 +121,10 @@ export default function MatchConversation({ match, select, ai, messages, user, o
       {!answers.length && !busy && <p>No questions yet.</p>}
       {answers.map(({ question, answer }, i) => <article key={answers.length - i}>
         <strong>{question}</strong><p>{answer}</p>
+        {voice.canSpeak && <button type="button" className="text-link voice-control" disabled={voice.listening}
+          onClick={() => voice.toggleAnswer(answers.length - i, answer)}>
+          {voice.reading === answers.length - i ? <><Square size={16} /> Stop</> : <><Volume2 size={16} /> Listen</>}
+        </button>}
       </article>)}
     </div> : <>
       <div className="compose-row"><h3>Latest messages</h3>

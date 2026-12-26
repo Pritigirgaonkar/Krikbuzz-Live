@@ -14,6 +14,8 @@ import MatchConversation, { ChatMessages } from './MatchConversation'
 import { Rankings } from '../../pages/Leaderboard'
 import { predictionWindow } from '../../utils/predictions'
 import { useAuth } from '../../auth/AuthContext'
+import WicketAlerts from './WicketAlerts'
+import { saveScorecard } from '../../services/savedScores'
 
 function Panel({ title, icon: Icon, children, action }) {
   return <section className="md-box">
@@ -68,6 +70,10 @@ function Commentary({ balls }) {
 
 export default function MatchOverview({ match, play, select, tab }) {
   const balls = useDeliveries(match)
+  useEffect(() => {
+    if (match.status !== 'upcoming' && !balls.loading && !balls.error && !balls.gap)
+      saveScorecard(match, balls.data)
+  }, [match, balls.data, balls.loading, balls.error, balls.gap])
   const chat = useFeed(loadChat, match.id, 0, watchChat)
   const [sent, setSent] = useState([])
   const room = match._id || match.id
@@ -117,6 +123,7 @@ export default function MatchOverview({ match, play, select, tab }) {
           <ul>{summary.highlights.map(line => <li key={line}>{line}</li>)}</ul>
         </Panel>)}
       <Panel title="Match information" icon={Table2}>
+        <WicketAlerts key={match.id + ':' + user?.id} match={match} user={user} />
         <dl>{details.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value || 'Unavailable'}</dd></div>)}</dl>
       </Panel>
     </div>

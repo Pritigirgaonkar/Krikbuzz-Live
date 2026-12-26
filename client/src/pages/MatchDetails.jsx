@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, BarChart3, CalendarDays, LayoutDashboard, List, MapPin, MessagesSquare, Sparkles, Table2, Trophy } from 'lucide-react'
 import { Badge, FeedState } from '../components/common/UI'
 import { MatchSide } from '../components/matches/DashboardCard'
@@ -52,7 +52,8 @@ function Scoreboard({ match, status, play, paused }) {
 function MatchCentre({ match, liveFeed }) {
   useRooms([match])
   const { hash } = useLocation()
-  const [tab, setTab] = useState(({ '#predictions': 'Predictions', '#chat': 'Fan Chat', '#ask': 'Ask AI', '#leaderboard': 'Match Leaderboard' })[hash] || 'Overview')
+  const navigate = useNavigate()
+  const [tab, setTab] = useState(({ '#scorecard': 'Scorecard', '#predictions': 'Predictions', '#chat': 'Fan Chat', '#ask': 'Ask AI', '#leaderboard': 'Match Leaderboard' })[hash] || 'Overview')
   const upcoming = match.status === 'upcoming'
   const active = match.status === 'live'
   const demoLive = useDemoLive(match)
@@ -70,6 +71,8 @@ function MatchCentre({ match, liveFeed }) {
       (/^(drawn?|tied?|no result)$/i.test(match.providerStatus) ? match.providerStatus : 'Result details unavailable')
   }
   function select(name) {
+    if (name === 'Scorecard' || hash === '#scorecard')
+      navigate({ hash: name === 'Scorecard' ? '#scorecard' : '' }, { replace: true })
     setTab(name)
     const button = document.getElementById('match-tab-' + name.replaceAll(' ', '-'))
     button?.focus({ preventScroll: true })

@@ -1,12 +1,13 @@
 import { useConnection } from './hooks/useRealtime'
-import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useSyncExternalStore } from 'react'
+import { BrowserRouter, Link, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Navbar, Footer } from './components/layout/Navigation'
 import { Button } from './components/common/UI'
 import Home from './pages/Home'
 import Matches from './pages/Matches'
 import MatchDetails from './pages/MatchDetails'
+import OfflineScores from './pages/OfflineScores'
 import Leaderboard from './pages/Leaderboard'
 import MyPredictions from './pages/MyPredictions'
 import Login from './pages/Login'
@@ -41,15 +42,27 @@ function Connection() {
   return state && <div className="wrap flex justify-end text-xs py-1 text-emerald-200" role="status">Socket &middot; {state}</div>
 }
 
+function observeNetwork(change) {
+  window.addEventListener('online', change)
+  window.addEventListener('offline', change)
+  return () => {
+    window.removeEventListener('online', change)
+    window.removeEventListener('offline', change)
+  }
+}
+
 function Site() {
+  const online = useSyncExternalStore(observeNetwork, () => navigator.onLine)
   return <>
     <a className="skip" href="#main">Skip navigation</a>
     <Navbar />
-    <Connection />
+    {online ? <Connection /> : <div className="wrap py-2 text-emerald-200" role="status">
+      Offline · Live updates paused. <Link className="underline" to="/matches">Saved scorecards</Link>
+    </div>}
     <div id="main"><Routes>
-      <Route path="/" element={<Home />} />
-      <Route path="/matches" element={<Matches />} />
-      <Route path="/matches/:id" element={<MatchDetails />} />
+      <Route path="/" element={online ? <Home /> : <OfflineScores />} />
+      <Route path="/matches" element={online ? <Matches /> : <OfflineScores />} />
+      <Route path="/matches/:id" element={online ? <MatchDetails /> : <OfflineScores />} />
       <Route path="/leaderboard" element={<Leaderboard />} />
       <Route path="/my-predictions" element={<MyPredictions />} />
       <Route path="/profile" element={<AccountRoute />} />
