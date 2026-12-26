@@ -110,3 +110,45 @@ Across 45 continuously connected clients, first-to-last arrival spread per ball 
 - Redis fanout between two instances was verified locally only. Production capacity at 100,000 fans remains a design target.
 - Voice, installation and background notifications depend on browser support and permissions. Offline scores show the last saved state and can be evicted by the browser.
 - Points are for participation only. There is no betting or payment flow.
+
+
+
+## Test Login
+
+The deployed application supports public fan registration.
+
+1. Open https://krikbuzz-live-lime.vercel.app.
+2. Select Sign Up and create a test fan account.
+3. Sign in using the registered credentials.
+4. Open the demo match to test predictions, Fan Chat,
+   Ask AI and wicket notifications.
+
+Public scorecards and match listings can be viewed
+without authentication.
+
+Administrator credentials are not published.
+Existing personal account credentials are not shared.
+
+## AI Usage Log
+
+AI-assisted development tools used: ChatGPT and OpenAI Codex.
+
+| Area | AI assistance |
+| --- | --- |
+| Architecture | System design, data model and API planning |
+| Backend | Code generation, implementation and debugging |
+| Frontend | React components, UI integration and bug fixes |
+| Testing | Automated test generation and regression analysis |
+| Deployment | Configuration guidance and troubleshooting |
+| Documentation | README, architecture and walkthrough preparation |
+
+Development used an iterative AI-assisted workflow with
+manual testing, deployment verification and review of results.
+
+Google Gemini is also integrated into the application for
+supported cricket answers, commentary, innings summaries
+and chat moderation.
+
+Stored cricket data remains the authoritative source for
+numerical statistics. Demo commentary and summaries use
+deterministic local generation to conserve AI quota.
