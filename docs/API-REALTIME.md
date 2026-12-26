@@ -1,6 +1,6 @@
 # API and real-time reference
 
-Production base: https://krikbuzz-live-backend-zwo7.onrender.com  
+Production base: https://krikbuzz-live-backend-zwo7.onrender.com
 Local base: http://localhost:5000
 
 See the [OpenAPI contract](openapi.yaml) for schemas and the [routes](../server/routes) for middleware and access checks.
@@ -13,7 +13,7 @@ See the [OpenAPI contract](openapi.yaml) for schemas and the [routes](../server/
 | POST | /api/auth/signup | Register fan |
 | POST | /api/auth/login | Authenticate |
 | GET | /api/matches | Match list, live-feed freshness |
-| GET | /api/matches/:id/balls?since=0 | Ordered delivery replay |
+| GET | /api/matches/:id/balls`since=0 | Ordered delivery replay |
 | POST | /api/matches/:id/predictions | Submit a fan prediction before lock |
 | GET | /api/matches/:id/predictions/me | Own match predictions |
 | GET | /api/matches/:id/leaderboard | Match rankings (authenticated) |
@@ -24,6 +24,9 @@ See the [OpenAPI contract](openapi.yaml) for schemas and the [routes](../server/
 | POST | /api/matches/:id/chat | Send moderated fan message |
 | POST | /api/matches/:id/ask | Ask grounded cricket question |
 | POST | /api/matches/:id/simulate | Admin demo control |
+| POST | /api/matches/:id/wicket-alerts/status | Check this signed-in user's subscription for a browser endpoint |
+| PUT | /api/matches/:id/wicket-alerts | Enable alerts for this match and browser |
+| DELETE | /api/matches/:id/wicket-alerts | Disable this user's alerts for the selected match and endpoint |
 
 Admin-only POST routes under `/api/matches` include `/sync`, `/provider/:providerMatchId/sync`, `/live`, `/:id/balls/sync` and `/:id/balls`.
 
@@ -40,29 +43,37 @@ Examples (illustrative request bodies, not production requests):
 Innings start at 1 and overs at 0. The example targets the third over. The first delivery locks the over, including a wide or no-ball.
 
 ```json
-{"question":"What is the current score?"}
+{"question":"What is the current score`"}
 ```
 
 Typical chat errors: 401 unauthenticated, 403 forbidden, 422 moderation rejection, 429 rate limit, 503 moderation unavailable. Do not retry rejected text or bypass moderation.
 
+## Voice, summaries and alerts
+
+Voice input produces editable text. Only pressing Ask AI submits `{"question":"`"}`. The response contains `answer`. The server derives results from completed, supported two-innings scorecards. A finished Sportmonks fixture can retain its live flag. Unsupported formats, conflicting scores and marked DLS or abandoned matches suppress winner inference.
+
+`GET /api/matches` returns available summaries by innings number. Each contains `source` (local or Gemini), `inningsNumber` and three `highlights`. The `inningsSummary` socket event carries `matchId` and `summary`. Refresh the match snapshot after reconnect.
+
+All three wicket-alert requests require a bearer token. Use the browser's `PushSubscription.toJSON()` for PUT, including `endpoint` and `keys` with `auth` and `p256dh`. Send only `{"endpoint":"<browser-push-endpoint>"}` in the JSON body for status or DELETE. Responses contain a Boolean `enabled`. Treat endpoints and keys as private. Disabling one match preserves the browser subscription for others.
+
 ## Native WebSocket (mandatory ordered ball stream)
 
-Local: ws://localhost:5000/ws?matchId=demo&since=0  
-Production: wss://krikbuzz-live-backend-zwo7.onrender.com/ws?matchId=demo&since=0
+Local: ws://localhost:5000/ws?matchId=demo&since=0
+Production: wss://krikbuzz-live-backend-zwo7.onrender.com/ws`matchId=demo&since=0
 
-Connect to `ws://localhost:5000/ws?matchId=demo&since=0`. Use `wss` in production. Native delivery frames contain `type:"ball"`, `matchId`, `seq` and the public delivery fields including innings, over, ballInOver, batter, bowler, runs, batterRuns, extras, extraType, isLegal, isWicket, wicketType and commentary.
+Connect to `ws://localhost:5000/ws`matchId=demo&since=0`. Use `wss` in production. Native delivery frames contain `type:"ball"`, `matchId`, `seq` and the public delivery fields including innings, over, ballInOver, batter, bowler, runs, batterRuns, extras, extraType, isLegal, isWicket, wicketType and commentary.
 
 ```js
 // Store the cursor alongside successfully applied state for each match.
 function subscribe(origin, matchId, readCursor, applyAndSave, replaceBall) {
   const url = new URL("/ws", origin)
   url.searchParams.set("matchId", matchId)
-  url.searchParams.set("since", String(readCursor(matchId) ?? 0))
+  url.searchParams.set("since", String(readCursor(matchId) `` 0))
   const socket = new WebSocket(url)
   socket.onmessage = ({ data }) => {
     const event = JSON.parse(data)
     if (event.type === "correction") replaceBall(matchId, event)
-    if (event.type === "ball" && event.seq > (readCursor(matchId) ?? 0)) {
+    if (event.type === "ball" && event.seq > (readCursor(matchId) `` 0)) {
       applyAndSave(matchId, event) // synchronous update of state and cursor
     }
   }
@@ -70,7 +81,7 @@ function subscribe(origin, matchId, readCursor, applyAndSave, replaceBall) {
 }
 ```
 
-Reconnect with exponential backoff and jitter using the last applied cursor. Start at zero when no local state exists. Native replay reads pages of 256 and buffers live arrivals. A 30-second heartbeat detects silent clients. Congested clients are disconnected and should resume by cursor. Corrections replace the same sequence. Refresh the scorecard and reconcile old balls after reconnect because earlier corrections do not increment the cursor.
+Reconnect with exponential backoff from one to 30 seconds using the last applied cursor. Start at zero when no local state exists. Native replay reads pages of 256 and buffers live arrivals. A 30-second heartbeat detects silent clients. Congested clients are disconnected and should resume by cursor. Corrections replace the same sequence. Refresh the scorecard and reconcile old balls after reconnect because earlier corrections do not increment the cursor.
 
 The home feed at `/ws/feed` sends `feedUpdate` to trigger a fresh match list.
 
@@ -79,6 +90,8 @@ The home feed at `/ws/feed` sends `feedUpdate` to trigger a fresh match list.
 Socket.IO uses the default path. Supply `auth: {token}` when connecting for private events. Emit `joinMatch` with `{matchId:"demo",since:0}` for replay or a match ID string for live only. Use `leaveMatch` to unsubscribe. Listen for `joinedMatch`, `socketError`, `ballUpdate` (a balls array), `ballCorrection`, `ballCommentary`, `scoreUpdate`, `inningsUpdate`, `matchCompleted`, `newChatMessage`, `leaderboardUpdate`, `inningsSummary` and `globalLeaderboardUpdate`. Private events are `predictionSettled` and `userPointsUpdated`. Refresh leaderboard data after updates. Map Socket.IO's canonical match ID to the alias using the match list.
 
 Native WebSocket owns the ordered delivery stream; do not apply the same ball twice via Socket.IO. On reconnect, refresh REST snapshots for ephemeral events. Room and user scoping prevent private events from crossing accounts.
+
+See the [production acceptance run](TESTING.md#production-websocket-acceptance) for measured arrival spread and replay timing.
 
 ## Manual read-only smoke checks
 

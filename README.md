@@ -5,9 +5,13 @@
 Krikbuzz Live combines live cricket scores and ordered ball-by-ball updates with over predictions, rankings, moderated fan chat and grounded cricket AI. An explicitly labeled simulated demo makes the experience available when no real match is live.
 
 - [Live frontend](https://krikbuzz-live-lime.vercel.app)
-- [Backend health](https://krikbuzz-live-backend-zwo7.onrender.com/api/health)
+- [Production backend](https://krikbuzz-live-backend-zwo7.onrender.com) ` [Backend health](https://krikbuzz-live-backend-zwo7.onrender.com/api/health)
 - [Match API](https://krikbuzz-live-backend-zwo7.onrender.com/api/matches)
 - [GitHub repository](https://github.com/Pritigirgaonkar/Krikbuzz-Live)
+
+**Final review** ` [89/89 automated checks and production evidence](docs/TESTING.md) ` [Six-minute walkthrough](docs/WALKTHROUGH.md)
+
+To try the app, open the [demo match](https://krikbuzz-live-lime.vercel.app/matches/demo). Watch the scorecard without signing in. Sign in as a fan to predict an over, join chat or ask a question. The demo repeats independently of the Sportmonks schedule.
 
 ## Features
 
@@ -23,10 +27,17 @@ Krikbuzz Live combines live cricket scores and ordered ball-by-ball updates with
 | Demo | Backend-generated delivery every three seconds while the worker is running; repeated match cycles |
 | G1 bonus | Redis pub/sub across two hubs, worker exclusion and shared fan rate limiting |
 | G2 bonus | Three grounded highlights for completed innings, with explicitly labeled fallback |
+| B1 ` Voice Ask the Match | Dictate, edit and confirm a question of up to 500 characters. Listen to the returned answer or stop playback. |
+| B2 ` Offline PWA | Install the app and reopen up to 15 viewed scorecards with sync times. Reconnect to refresh. |
+| B3 ` Wicket notifications | Opt into Web Push per match and device. Tap a real or demo wicket alert to open that match. |
 
-## Stack
+## Stack and architecture
 
 React, Vite, JavaScript, Tailwind CSS, React Router, Axios, Context API and Lucide React; Node.js, Express, MongoDB Atlas/Mongoose, JWT, native WebSocket and Socket.IO; Sportmonks Cricket API, Google Gemini and optional Redis.
+
+Sportmonks polling and the demo simulator both feed the delivery pipeline. MongoDB transactions coordinate delivery writes and prediction settlement. After commit, native WebSocket publishes ordered balls and Socket.IO delivers score changes, chat and user-scoped updates. Redis can relay those events between instances. [Architecture](docs/ARCHITECTURE.md) explains gap recovery, AI grounding and a proposed path to 100,000 fans.
+
+The browser uses Web Speech, service workers and Cache Storage. The server uses `web-push` with VAPID for notifications.
 
 ## Run locally
 
@@ -49,13 +60,13 @@ Frontend (second terminal, from repository root):
     cd client
     npm ci
 
-Create client/.env with:
-
-    VITE_API_BASE_URL=http://localhost:5000
+Copy `client/.env.example` to `client/.env`. Set `VITE_API_BASE_URL` to the local backend origin without the `/api` suffix. The development default is `http://localhost:5000`.
 
 Start the frontend with `npm run dev`.
 
 Open http://localhost:5173 (or the port Vite prints). Backend health: http://localhost:5000/api/health.
+
+To run the demo locally, enable `DEMO_AUTO_START` and `DEMO_WORKER` on one backend with a writable development replica set. Leave Sportmonks polling disabled for demo-only use. Fan Chat rejects submissions when moderation is unavailable. To check offline behavior, run `npm run build` and `npm run preview` in `client/` and use the preview origin for `CLIENT_URL`. The offline worker registers in production builds only.
 
 ## Project structure
 
@@ -85,19 +96,17 @@ Open http://localhost:5173 (or the port Vite prints). Backend health: http://loc
 - [Postman and Newman](docs/API-REALTIME.md#postman-and-newman)
 - [Redis setup](server/REDIS.md)
 
-## Verification status — 25 December 2026
+## Release evidence
 
-The supplied verification report records both deployments. Latest recorded backend regression: **37/37 passed**, including real local Redis tests. Frontend: 24/26 passed in a parallel run, with both login/signup timeouts passing when rerun sequentially (17/17 reported including subtests). ESLint and production build passed. Local performance test measured 300 receipts across 50 native WebSocket clients and six deliveries: median 6.76 ms, p95 8.13 ms, max 8.61 ms.
+**89/89 automated checks passed** across 40 backend and 49 sequential frontend cases. ESLint and the production build passed. The [verification report](docs/TESTING.md) separates local and mocked coverage from production observations.
 
-Real Sportmonks fixtures 70806 and 71111 were synchronized and checked. Production result questions and client-side route refresh were manually confirmed. Full production acceptance remains pending, especially post-quota-reset Gemini moderation and deployment-level reconnect/settlement checks.
+The production demo delivered **1,000/1,000** expected receipts across 50 native WebSocket clients and 20 balls. There were zero missing, duplicate or out-of-order deliveries. Five reconnecting clients recovered all 10 missed receipts. Maximum replay completion was 50.63 ms after socket open.
 
-## Known limitations
+Across 45 continuously connected clients, first-to-last arrival spread per ball was **4.32 ms median, 16.82 ms p95 and 24.82 ms maximum**. Frames lack a server send timestamp, so absolute server-to-client latency remains unmeasured.
 
-- Free Render hosting may sleep during inactivity; uninterrupted polling, demo delivery and sub-second production latency are not guaranteed.
-- A real match may not be available at every moment; the demo is simulation, not a real sporting event.
-- Sportmonks and Gemini availability, coverage and quotas are external dependencies. Missing data is not silently fabricated.
-- Redis scaling is implemented and tested locally; two production instances have not been demonstrated.
-- AI answers depend on stored data and supported question routing. Specialized or ambiguous match results may be unavailable.
-- No payment, betting or real-money functionality is provided.
+## Limits
 
-Before submission, complete the production checklist and record the actual outcomes rather than marking untested cases as passed.
+- Free-tier Render cold starts can interrupt the simulator and polling. Sportmonks coverage and Gemini quotas affect live scores and moderation.
+- Redis fanout between two instances was verified locally only. Production capacity at 100,000 fans remains a design target.
+- Voice, installation and background notifications depend on browser support and permissions. Offline scores show the last saved state and can be evicted by the browser.
+- Points are for participation only. There is no betting or payment flow.
